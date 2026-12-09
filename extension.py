@@ -1,5 +1,5 @@
 """
-Author: CYTRIX
+Author: FAZE
 """
 
 import json
@@ -21,13 +21,13 @@ import time
 import re
 import threading
 
-BASE_URL_API      = "https://api.cytrix.io/Interception_"
+BASE_URL_API      = "https://api.faze.security/Interception_"
 API_FORWARD_URL   = BASE_URL_API + "UploadFile"
 API_ALIVE_URL     = BASE_URL_API + "GetScanStatus"
 API_PAUSE_URL     = BASE_URL_API + "TargetPause"
 API_UNPAUSE_URL   = BASE_URL_API + "TargetUnPause"
 CHECK_CREDENTIALS = BASE_URL_API + "CheckCreds"
-CYTRIX            = "Cytrix"
+FAZE              = "FAZE"
 API_KEY           = ""
 SCAN_TOKEN        = ""
 WILDCARD_REGEX    = "*"
@@ -42,7 +42,7 @@ class BurpExtender(IBurpExtender, ITab, IHttpListener, ActionListener, IContextM
         self._callbacks = callbacks
         self._helpers   = callbacks.getHelpers()
 
-        callbacks.setExtensionName("Cytrix")
+        callbacks.setExtensionName(FAZE)
 
         self._mainPanel = self._build_ui()
         callbacks.addSuiteTab(self)
@@ -56,10 +56,10 @@ class BurpExtender(IBurpExtender, ITab, IHttpListener, ActionListener, IContextM
         callbacks.registerContextMenuFactory(self)
 
         self._checkScanStatus()
-        print("DEBUG: CYTRIX Extension loaded.")
+        print("DEBUG: FAZE Extension loaded.")
 
     def getTabCaption(self):
-        return CYTRIX
+        return FAZE
 
     def getUiComponent(self):
         return self._mainPanel
@@ -116,13 +116,13 @@ class BurpExtender(IBurpExtender, ITab, IHttpListener, ActionListener, IContextM
     def createMenuItems(self, invocation):
         menu = []
         sendItem = JMenuItem(
-            "Send request to Cytrix",
-            actionPerformed=lambda x: self._handleSendToCytrix(invocation)
+            "Send request to FAZE",
+            actionPerformed=lambda x: self._handleSendToFaze(invocation)
         )
         menu.append(sendItem)
         return menu
 
-    def _handleSendToCytrix(self, invocation):
+    def _handleSendToFaze(self, invocation):
         msgs = invocation.getSelectedMessages()
         if not msgs:
             print("DEBUG: No messages selected in context menu.")
@@ -390,8 +390,20 @@ class BurpExtender(IBurpExtender, ITab, IHttpListener, ActionListener, IContextM
         try:
             resp_str, code = self._postJson(url_str, json_body)
             print("DEBUG: pause/unpause => code=%d, resp=%s" % (code, resp_str))
+            resp = json.loads(resp_str)
+            if code >= 400 or resp.get("Error", 0) != 0:
+                self._showError("Pause/Unpause failed: %s" % resp.get("Data", resp_str))
         except Exception as e:
             print("DEBUG: _sendPauseRequest exception ->", e)
+            self._showError("Pause/Unpause failed: %s" % e)
+
+    def _showError(self, message):
+        JOptionPane.showMessageDialog(
+            self._mainPanel,
+            message,
+            "Error",
+            JOptionPane.ERROR_MESSAGE
+        )
 
     def _setScanAlive(self):
         self._isScanAlive = True
