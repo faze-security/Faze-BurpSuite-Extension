@@ -149,17 +149,30 @@ class CaptureCoreTest {
     }
 
     @Test
-    void identicalPairIsQueuedOnceAndADifferentResponseIsKept() throws Exception {
-        request(1, ToolType.PROXY, IN);
+    void sameParameterNamesAreQueuedOnceEvenWhenValuesDiffer() throws Exception {
+        request(1, ToolType.PROXY, "https://app.example.com/?v=1");
         core.onResponse(1, 200, () -> RESP);
-        request(2, ToolType.REPEATER, IN);
-        core.onResponse(2, 200, () -> RESP);
-        byte[] other = "HTTP/1.1 200 OK\r\n\r\n{\"changed\":true}".getBytes(StandardCharsets.ISO_8859_1);
-        request(3, ToolType.PROXY, IN);
-        core.onResponse(3, 200, () -> other);
+        request(2, ToolType.REPEATER, "https://app.example.com/?v=2");
+        core.onResponse(2, 200, () -> "HTTP/1.1 200 OK\r\n\r\n{\"changed\":true}".getBytes(StandardCharsets.ISO_8859_1));
+        request(3, ToolType.PROXY, "https://app.example.com/?v=3&x=1");
+        core.onResponse(3, 200, () -> RESP);
         assertEquals(2, queue.size());
         assertEquals(1, log.duplicates());
         assertEquals(2, log.queued());
+    }
+
+    @Test
+    void differentBodyValuesAreTheSameRequest() throws Exception {
+        byte[] first = "POST /login HTTP/1.1\r\nHost: app.example.com\r\nContent-Type: application/x-www-form-urlencoded\r\n\r\nuser=alice"
+                .getBytes(StandardCharsets.ISO_8859_1);
+        byte[] second = "POST /login HTTP/1.1\r\nHost: app.example.com\r\nContent-Type: application/x-www-form-urlencoded\r\n\r\nuser=bob"
+                .getBytes(StandardCharsets.ISO_8859_1);
+        core.onRequest(1, ToolType.PROXY, () -> "https://app.example.com/login", () -> "POST", () -> first);
+        core.onResponse(1, 200, () -> RESP);
+        core.onRequest(2, ToolType.PROXY, () -> "https://app.example.com/login", () -> "POST", () -> second);
+        core.onResponse(2, 401, () -> RESP);
+        assertEquals(1, queue.size());
+        assertEquals(1, log.duplicates());
     }
 
     @Test
@@ -250,6 +263,25 @@ class CaptureCoreTest {
         prod.onRequest(3, ToolType.PROXY, () -> "https://api.faze.security/BurpUploadTraffic", () -> "POST",
                 () -> copy(REQ));
         assertEquals(1, pairing.size());
+    }
+
+    @Test
+    void extensionUpdateTrafficIsNotCaptured() {
+        ScopeMatcher scope = new ScopeMatcher(
+                List.of(ScopeAsset.parse(9, "github.com", "https", "web").orElseThrow(),
+                        ScopeAsset.parse(10, "api.github.com", "https", "web").orElseThrow(),
+                        ScopeAsset.parse(11, "app.example.com", "https", "web").orElseThrow()),
+                List.of(), "v1");
+        CaptureCore github = new CaptureCore(capturing::get, () -> false, () -> scope, generation::get, pairing, queue,
+                log, clock, new ContentDeduper(), () -> "https://api.faze.security");
+        github.onRequest(1, ToolType.PROXY,
+                () -> "https://api.github.com/repos/faze-security/Faze-BurpSuite-Extension/releases/latest",
+                () -> "GET", () -> copy(REQ));
+        github.onRequest(2, ToolType.PROXY, () -> "https://github.com/faze-security/Faze-BurpSuite-Extension",
+                () -> "GET", () -> copy(REQ));
+        github.onRequest(3, ToolType.PROXY, () -> "https://app.example.com/", () -> "GET", () -> copy(REQ));
+        assertEquals(2, pairing.size());
+        assertEquals(1, log.skippedOutOfScope());
     }
 
     @Test

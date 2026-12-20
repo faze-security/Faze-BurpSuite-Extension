@@ -1,5 +1,7 @@
 package com.faze.burp.settings;
 
+import com.faze.burp.update.ExtensionVersion;
+
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Properties;
@@ -11,26 +13,31 @@ import java.util.Properties;
  */
 public final class BuildInfo {
 
-    private static final boolean CUSTOM_API_URL = load();
+    private static final Properties BUILD = load();
 
     private BuildInfo() {
     }
 
     public static boolean customApiUrlAllowed() {
-        return CUSTOM_API_URL;
+        return "true".equals(BUILD.getProperty("customApiUrl", "false").strip());
     }
 
-    /** Anything unreadable or unexpected means production (locked). */
-    private static boolean load() {
+    /** Version baked into this JAR. An unreadable value is {@code 0.0.0}, so a release still looks newer. */
+    public static String version() {
+        String raw = BUILD.getProperty("version", "").strip();
+        return ExtensionVersion.parse(raw).map(ExtensionVersion::toString).orElse("0.0.0");
+    }
+
+    /** Anything unreadable means production (locked) and an unknown version. */
+    private static Properties load() {
+        Properties p = new Properties();
         try (InputStream in = BuildInfo.class.getResourceAsStream("/faze-build.properties")) {
-            if (in == null) {
-                return false;
+            if (in != null) {
+                p.load(in);
             }
-            Properties p = new Properties();
-            p.load(in);
-            return "true".equals(p.getProperty("customApiUrl", "false").strip());
-        } catch (IOException | RuntimeException e) {
-            return false;
+        } catch (IOException | RuntimeException ignored) {
+            p.clear();
         }
+        return p;
     }
 }

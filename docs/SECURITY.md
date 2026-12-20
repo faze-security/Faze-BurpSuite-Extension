@@ -42,6 +42,7 @@
 - Normal JVM TLS validation; no trust-all code.
 - Responses are read with a 4 MiB cap (the connection is cut as soon as it is exceeded) and a 20 s total deadline.
 - An HTTP 4xx without a Gateway envelope (wrong URL, a proxy refusing the call) is not retried; 408, 429 and 5xx are.
+- The extension checks `https://api.github.com/repos/faze-security/Faze-BurpSuite-Extension/releases/latest` with no FAZE credential. A download starts only after the user confirms. The JAR URL must be the matching production file on that GitHub repository, and redirects may land only on `github.com`, `objects.githubusercontent.com`, or `release-assets.githubusercontent.com`. The file is kept only when it matches the release `.sha256` and is at most 16 MiB. The running JAR is not overwritten. Those update requests are not captured.
 - Server-provided limits are clamped (1 to 100 records, 16 to 512 KiB per batch) and server-provided waits are capped (15 minutes for login, 5 minutes for upload).
 
 ## Storage and retention

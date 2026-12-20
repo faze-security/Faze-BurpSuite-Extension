@@ -13,6 +13,8 @@ import com.faze.burp.sync.TrafficLog;
 import com.faze.burp.ui.theme.Palette;
 import com.faze.burp.ui.theme.ThemeManager;
 import com.faze.burp.ui.theme.ThemeMode;
+import com.faze.burp.update.ReleaseOffer;
+import com.faze.burp.update.UpdateChecker;
 
 import javax.swing.BorderFactory;
 import javax.swing.Box;
@@ -21,6 +23,7 @@ import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.JOptionPane;
 import javax.swing.JPasswordField;
 import javax.swing.JScrollPane;
 import javax.swing.JTabbedPane;
@@ -75,6 +78,12 @@ public final class FazePanel extends JPanel {
     private final CardLayout cards = new CardLayout();
     private final JPanel body = new JPanel(cards);
     private final JLabel statusChip = new Flat.Pill("Disconnected");
+    private final JLabel versionLabel = new JLabel("Version " + BuildInfo.version());
+    private final JLabel updateLabel = new JLabel(" ");
+    private final JButton checkUpdateButton = new Flat.Button("Check for updates");
+    private final JButton downloadUpdateButton = new Flat.Button("Download update");
+    private final UpdateChecker updates;
+    private ReleaseOffer offered;
 
     private final JTextField baseUrlField = new JTextField(32);
     private final JPasswordField apiKeyField = new JPasswordField(32);
@@ -107,7 +116,7 @@ public final class FazePanel extends JPanel {
     public FazePanel(SessionManager sessions, Settings settings, ThemeManager theme, TrafficLog log,
                      CaptureQueue queue, MemoryBudget budget, AtomicBoolean capturing, AtomicBoolean webSockets,
                      Function<LoginRequest, FazeApiClient> clientFactory, ExecutorService background,
-                     Runnable onLogout) {
+                     Runnable onLogout, String extensionFile) {
         super(new BorderLayout());
         this.sessions = sessions;
         this.settings = settings;
@@ -120,12 +129,13 @@ public final class FazePanel extends JPanel {
         this.clientFactory = clientFactory;
         this.background = background;
         this.onLogout = onLogout;
+        this.updates = new UpdateChecker(extensionFile, view -> SwingUtilities.invokeLater(() -> showUpdate(view)));
 
         add(buildHeader(), BorderLayout.NORTH);
         body.add(buildLogin(), CARD_LOGIN);
         body.add(buildMain(), CARD_MAIN);
         add(body, BorderLayout.CENTER);
-        for (JLabel l : new JLabel[]{statusChip, loginMessage, artLabel, countersLabel}) {
+        for (JLabel l : new JLabel[]{statusChip, loginMessage, artLabel, countersLabel, versionLabel, updateLabel}) {
             plainText(l);
         }
 
@@ -135,11 +145,13 @@ public final class FazePanel extends JPanel {
 
         timer = new Timer(500, e -> tick());
         timer.start();
+        updates.start();
     }
 
-    /** Extension unload: stop the UI timer and forget any typed secret. */
+    /** Extension unload: stop the UI timer, the update check, and forget any typed secret. */
     public void dispose() {
         timer.stop();
+        updates.stop();
         clearCredentialFields();
     }
 
@@ -155,7 +167,14 @@ public final class FazePanel extends JPanel {
         header.setBorder(BorderFactory.createEmptyBorder(10, 16, 10, 16));
         JLabel title = new JLabel("FAZE");
         title.setFont(title.getFont().deriveFont(Font.BOLD, 18f));
-        header.add(title, BorderLayout.WEST);
+        JPanel names = new JPanel();
+        names.setLayout(new BoxLayout(names, BoxLayout.Y_AXIS));
+        names.add(title);
+        versionLabel.setFont(versionLabel.getFont().deriveFont(12f));
+        names.add(versionLabel);
+        updateLabel.setFont(updateLabel.getFont().deriveFont(12f));
+        names.add(updateLabel);
+        header.add(names, BorderLayout.WEST);
 
         JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         statusChip.putClientProperty(ROLE, "chip-warning");
@@ -326,13 +345,25 @@ public final class FazePanel extends JPanel {
                 "Traffic is observed only: requests are never modified, blocked or replayed.",
                 "Cookie, Authorization, API-key and similar headers are removed before upload. Bodies are cut at 64 KiB but not scrubbed, so they may still contain secrets.",
                 "FAZE re-checks every record against the ART scope and stores accepted records for 30 days.",
-                "An identical request and response already captured in this login is not sent again.",
-                "Credentials stay in memory and are discarded on log out, unload or Burp exit."));
+                "A request already captured in this login is not sent again when only query or body values change.",
+                "Credentials stay in memory and are discarded on log out, unload or Burp exit.",
+                "A newer release is downloaded only after you confirm. The running JAR is left in place until you load the new file."));
         about.setEditable(false);
         about.setLineWrap(true);
         about.setWrapStyleWord(true);
         about.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
-        tabs.addTab("About", new JScrollPane(about));
+        JPanel aboutPage = new JPanel(new BorderLayout());
+        aboutPage.add(new JScrollPane(about), BorderLayout.CENTER);
+        JPanel updateBar = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 8));
+        checkUpdateButton.putClientProperty(ROLE, "ghost");
+        downloadUpdateButton.putClientProperty(ROLE, "primary");
+        downloadUpdateButton.setEnabled(false);
+        checkUpdateButton.addActionListener(e -> updates.checkNow());
+        downloadUpdateButton.addActionListener(e -> confirmDownload());
+        updateBar.add(checkUpdateButton);
+        updateBar.add(downloadUpdateButton);
+        aboutPage.add(updateBar, BorderLayout.SOUTH);
+        tabs.addTab("About", aboutPage);
         main.add(tabs, BorderLayout.CENTER);
         return main;
     }
@@ -431,6 +462,33 @@ public final class FazePanel extends JPanel {
             }
         }
         applyPalette(theme.palette());
+    }
+
+    private void showUpdate(UpdateChecker.View view) {
+        offered = view.offer();
+        updateLabel.setText(view.message());
+        boolean busy = view.state() == UpdateChecker.State.CHECKING || view.state() == UpdateChecker.State.DOWNLOADING;
+        checkUpdateButton.setEnabled(!busy);
+        downloadUpdateButton.setEnabled(view.state() == UpdateChecker.State.AVAILABLE && offered != null);
+        if (view.state() == UpdateChecker.State.SAVED && view.saved() != null) {
+            JOptionPane.showMessageDialog(this, view.message() + "\n" + view.saved(),
+                    "FAZE update", JOptionPane.INFORMATION_MESSAGE);
+        }
+    }
+
+    private void confirmDownload() {
+        ReleaseOffer offer = offered;
+        if (offer == null) {
+            return;
+        }
+        int answer = JOptionPane.showConfirmDialog(this,
+                "Download FAZE " + offer.version() + "?\n"
+                        + "The JAR is checked against the published SHA-256 and saved next to the current extension.\n"
+                        + "This extension keeps running until you load the new JAR.",
+                "Download update", JOptionPane.OK_CANCEL_OPTION, JOptionPane.QUESTION_MESSAGE);
+        if (answer == JOptionPane.OK_OPTION) {
+            updates.download();
+        }
     }
 
     /** Refresh runs every minute; rebuilding an unchanged table would reset the user's selection and scroll. */

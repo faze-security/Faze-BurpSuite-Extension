@@ -15,11 +15,12 @@ See [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) for what was verified and what 
 - Fetch the ART's assets and exclude list and match every request locally. A domain asset covers http and https, any port (unless the asset names one) and all its subdomains; `*.example.com` covers subdomains only; IPv4 CIDR or `a-b` ranges up to a /16 cover IP-literal URLs inside them. `code`/`skills` and non-HTTP assets never match. Exclusions always win.
 - Capture starts automatically after an Editor logs in; one Capture ON/OFF switch stops and restarts it. Passive capture of Proxy, Repeater and Scanner only. **Intruder and every other tool are always ignored.**
 - Proxy WebSocket messages (both directions) are captured too while the **Capture WebSocket** box is ticked (default on). Each message is uploaded as a `WEBSOCKET` record for the upgrade URL (`ws`/`wss` treated as `http`/`https`), with the direction in a header and the payload as the body, so the existing schema, scope, exclude and redaction rules apply unchanged. Messages are only observed, never intercepted, edited or dropped. Repeater/Scanner WebSocket messages are not covered by Burp's proxy hook.
-- An identical redacted request and response already captured in this login is not uploaded again. A different status or body is kept.
+- A request already captured in this login is not uploaded again when only query or body values change, the same rule Finder uses for forms (`?v=1` and `?v=2` are one request). A different path, method, or parameter name is kept.
 - Sensitive headers (Cookie, Authorization, API-key style headers, ...) are removed before anything is queued; the server removes them again.
 - Bounded in-memory queue (no disk spool), batched upload with per-record acknowledgement and retries using the same ids.
 - Traffic, Assets and About views. Light / Dark / System appearance.
 - Viewers can log in, but capture stays disabled (Editor role required).
+- The extension checks the latest GitHub release on startup. A newer version is shown in the FAZE tab. Download asks first, checks the published SHA-256, and saves the production JAR beside the current one. The running extension is not replaced; load the new JAR in Burp.
 
 The extension never blocks, modifies, replays or re-sends the assessed application's traffic.
 

@@ -97,7 +97,8 @@ public final class FazeBurpExtension implements BurpExtension {
         try {
             SwingUtilities.invokeAndWait(() -> {
                 panel[0] = new FazePanel(sessions, settings, theme, log, queue, budget, capturing, webSockets,
-                        req -> new FazeApiClient(req.baseUrl(), req.credentials()), background, clearCaptured);
+                        req -> new FazeApiClient(req.baseUrl(), req.credentials()), background, clearCaptured,
+                        api.extension().filename());
                 api.userInterface().registerSuiteTab("FAZE", panel[0]);
             });
         } catch (InterruptedException e) {

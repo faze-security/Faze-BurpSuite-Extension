@@ -1,0 +1,38 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Build
+        run: chmod +x gradlew && ./gradlew clean build
+      - name: Tag matches the build version
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' build.gradle.kts)
+          test -n "$version"
+          test "v${version}" = "${GITHUB_REF_NAME}"
+          test -f "build/libs/faze-burp-extension-${version}.jar"
+          test -f "build/libs/faze-burp-extension-${version}.jar.sha256"
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' build.gradle.kts)
+          gh release create "${GITHUB_REF_NAME}" \
+            "build/libs/faze-burp-extension-${version}.jar" \
+            "build/libs/faze-burp-extension-${version}.jar.sha256" \
+            --title "FAZE Burp extension ${version}" \
+            --notes "Production JAR for Burp Suite. Check the SHA-256 file before loading it."

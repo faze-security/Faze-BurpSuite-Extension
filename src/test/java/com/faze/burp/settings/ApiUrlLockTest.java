@@ -15,6 +15,7 @@ class ApiUrlLockTest {
     @Test
     void productionBuildIsLockedByDefault() {
         assertFalse(BuildInfo.customApiUrlAllowed());
+        assertEquals("1.0.0", BuildInfo.version());
     }
 
     @Test

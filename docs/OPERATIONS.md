@@ -35,6 +35,8 @@ The Gateway enforces a 1 MiB body for `BurpUploadTraffic`. Make sure nginx/ALB `
 
 - Minimum: Burp Suite with Montoya API 2026.7 and Java 21 runtime (current Burp bundles a newer JRE).
 - Distribute `faze-burp-extension-1.0.0.jar` together with its `.sha256`.
+- Publish a GitHub release whose tag is `v` plus the `version` in `build.gradle.kts`, and attach `faze-burp-extension-<version>.jar` and `faze-burp-extension-<version>.jar.sha256`. The production extension offers that release when its version is newer than the loaded JAR. Pushing a matching `v*` tag runs `.github/workflows/release.yml`. The repository has no release until that tag is published.
+- After a download, load the saved JAR in Burp → Extensions. Auto-reload applies only when the loaded file itself changes.
 - The production JAR always uses `https://api.faze.security` and shows no URL field. Only a JAR built with `-PcustomApiUrl=true` lets the login form edit the URL, and that JAR is for local testing.
 
 ## Monitoring

@@ -49,7 +49,10 @@ val customApiUrl = (project.findProperty("customApiUrl") as String?) == "true"
 tasks.processResources {
     inputs.property("customApiUrl", customApiUrl)
     filesMatching("faze-build.properties") {
-        expand("customApiUrl" to customApiUrl.toString())
+        expand(
+            "customApiUrl" to customApiUrl.toString(),
+            "version" to project.version.toString(),
+        )
     }
 }
 

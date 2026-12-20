@@ -6,6 +6,7 @@ import com.faze.burp.privacy.SensitiveNames;
 
 import com.faze.burp.scope.ScopeMatcher;
 import com.faze.burp.scope.Urls;
+import com.faze.burp.update.UpdateHosts;
 import com.faze.burp.sync.CaptureQueue;
 import com.faze.burp.sync.TrafficLog;
 
@@ -102,7 +103,7 @@ public final class CaptureCore {
         }
         long gen = generation.getAsLong();
         String target = url.get();
-        if (isFazeApi(target)) {
+        if (isFazeApi(target) || UpdateHosts.isUpdateTraffic(target)) {
             log.countSkipped();
             return;
         }
@@ -145,7 +146,7 @@ public final class CaptureCore {
         long gen = generation.getAsLong();
         String target = upgradeUrl.startsWith("wss://") ? "https://" + upgradeUrl.substring(6)
                 : upgradeUrl.startsWith("ws://") ? "http://" + upgradeUrl.substring(5) : upgradeUrl;
-        if (isFazeApi(target)) {
+        if (isFazeApi(target) || UpdateHosts.isUpdateTraffic(target)) {
             log.countSkipped();
             return;
         }
@@ -210,7 +211,7 @@ public final class CaptureCore {
             }
             if (deduper.seen(r.generation(), r)) {
                 log.add(new TrafficLog.Entry(Instant.now(clock), r.source(), r.method(), r.url(), r.statusCode(),
-                        TrafficLog.Outcome.DUPLICATE, "same request and response, not sent"));
+                        TrafficLog.Outcome.DUPLICATE, "same parameters, not sent"));
                 continue;
             }
             int lost = queue.offer(r);
