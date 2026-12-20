@@ -76,7 +76,7 @@ public final class UpdateHosts {
             if (host.equals("github.com")) {
                 return path.startsWith(DOWNLOAD_PREFIX);
             }
-            return host.equals("objects.githubusercontent.com") || host.equals("release-assets.githubusercontent.com");
+            return false;
         }).orElse(false);
     }
 

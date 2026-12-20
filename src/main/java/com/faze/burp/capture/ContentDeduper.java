@@ -20,17 +20,18 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Remembers request shapes already queued in this login, so the same request is not uploaded again
- * when only query or body values change. This matches Finder form insert: {@code list_keys} is
- * {@code action;method;param-names}, and the values are stored on the first form only.
+ * Remembers request shapes already queued in this login, so the same HTTP request is not uploaded
+ * again when only query or body values change. This matches Finder form insert: {@code list_keys}
+ * is {@code action;method;param-names}, and the values are stored on the first form only.
  * {@code https://attackit.co.il/?v=1} and {@code https://attackit.co.il/?v=2} are the same shape.
  * A different path, method, or parameter name is kept. The response is not part of the shape.
- * A truncated request is never treated as a duplicate, because a later parameter may be missing
- * from the stored bytes.
+ * WebSocket messages keep the direction and the exact redacted payload, so a later message is not
+ * dropped just because its keys match. A truncated request is never treated as a duplicate.
  */
 public final class ContentDeduper {
 
     public static final int CAPACITY = 10_000;
+    static final int MAX_JSON_DEPTH = 32;
     private static final Pattern MULTIPART_NAME = Pattern.compile("(?i)name=\"([^\"]+)\"");
 
     private final Map<String, Boolean> seen = new LinkedHashMap<>(256, 0.75f, true) {
@@ -48,21 +49,29 @@ public final class ContentDeduper {
         }
     }
 
-    /** True when this request shape was already queued in {@code generation}. */
-    public synchronized boolean seen(long generation, CaptureRecord record) {
+    /**
+     * Claims this shape for {@code generation}. Returns false when the same shape is already claimed.
+     * Truncated requests are never claimed, so they can be captured again.
+     */
+    public synchronized boolean claim(long generation, CaptureRecord record) {
         switchGeneration(generation);
         if (record.requestTruncated()) {
+            return true;
+        }
+        String key = fingerprint(record);
+        if (seen.containsKey(key)) {
             return false;
         }
-        return seen.containsKey(fingerprint(record));
+        seen.put(key, Boolean.TRUE);
+        return true;
     }
 
-    /** Call only after the record is really in the queue, so a record the queue refused can come again. */
-    public synchronized void remember(long generation, CaptureRecord record) {
-        switchGeneration(generation);
-        if (!record.requestTruncated()) {
-            seen.put(fingerprint(record), Boolean.TRUE);
+    /** Drops a claim when the queue refused the record or later evicted it. */
+    public synchronized void forget(long generation, CaptureRecord record) {
+        if (generation != this.generation || record == null || record.requestTruncated()) {
+            return;
         }
+        seen.remove(fingerprint(record));
     }
 
     public synchronized void clear() {
@@ -81,8 +90,8 @@ public final class ContentDeduper {
     }
 
     /**
-     * {@code method;scheme;host;port;path;query-names;body-kind;body-names}. Values are omitted.
-     * An unparsed body stays exact, so two different opaque payloads are not collapsed.
+     * HTTP: {@code method;scheme;host;port;path;query-names;body-kind;body-names}. Values are omitted.
+     * WebSocket: direction and the exact redacted payload. An unparsed body stays exact.
      */
     static String shape(CaptureRecord record) {
         Optional<Urls.Target> parsed = Urls.parse(record.url());
@@ -91,10 +100,15 @@ public final class ContentDeduper {
                     + new String(record.request(), StandardCharsets.ISO_8859_1);
         }
         Urls.Target target = parsed.get();
-        List<String> queryNames = names(target.query());
+        if ("WEBSOCKET".equals(record.method())) {
+            return "WEBSOCKET;" + target.scheme() + ";" + target.host() + ";" + target.port() + ";"
+                    + target.path() + ";" + encodeNames(names(target.query())) + ";"
+                    + header(record.request(), "x-faze-ws-direction") + ";"
+                    + payload(record.request());
+        }
         BodyShape body = bodyShape(record.request());
         return record.method() + ";" + target.scheme() + ";" + target.host() + ";" + target.port() + ";"
-                + target.path() + ";" + queryNames + ";" + body.kind + ";" + body.names;
+                + target.path() + ";" + encodeNames(names(target.query())) + ";" + body.kind + ";" + body.names;
     }
 
     private static List<String> names(String query) {
@@ -113,6 +127,15 @@ public final class ContentDeduper {
         return names;
     }
 
+    /** Length-prefixed names, so {@code a, b} and the pair {@code a}, {@code b} stay different. */
+    static String encodeNames(List<String> names) {
+        StringBuilder out = new StringBuilder();
+        for (String name : names) {
+            out.append(name.length()).append(':').append(name).append(',');
+        }
+        return out.toString();
+    }
+
     private record BodyShape(String kind, String names) {
     }
 
@@ -122,13 +145,13 @@ public final class ContentDeduper {
         String head = split < 0 ? raw : raw.substring(0, split);
         String body = split < 0 ? "" : raw.substring(split + 4);
         if (body.isEmpty()) {
-            return new BodyShape("empty", "[]");
+            return new BodyShape("empty", "");
         }
         String type = contentType(head);
         if (type.contains("json") || body.startsWith("{") || body.startsWith("[")) {
             List<String> keys = jsonKeys(body);
             if (keys != null) {
-                return new BodyShape("json", keys.toString());
+                return new BodyShape("json", encodeNames(keys));
             }
         }
         if (type.contains("multipart/form-data") || head.toLowerCase(Locale.ROOT).contains("multipart/form-data")) {
@@ -138,10 +161,10 @@ public final class ContentDeduper {
                 keys.add(matcher.group(1));
             }
             Collections.sort(keys);
-            return new BodyShape("multipart", keys.toString());
+            return new BodyShape("multipart", encodeNames(keys));
         }
         if (type.contains("application/x-www-form-urlencoded") || looksLikeForm(body)) {
-            return new BodyShape("form", names(body).toString());
+            return new BodyShape("form", encodeNames(names(body)));
         }
         return new BodyShape("raw", body);
     }
@@ -160,31 +183,91 @@ public final class ContentDeduper {
         return "";
     }
 
-    /** Key paths only. {@code {"user":{"id":1}}} and {@code {"user":{"id":2}}} share {@code user.id}. */
+    private static String header(byte[] request, String name) {
+        String raw = new String(request == null ? new byte[0] : request, StandardCharsets.ISO_8859_1);
+        int split = raw.indexOf("\r\n\r\n");
+        String head = split < 0 ? raw : raw.substring(0, split);
+        for (String line : head.split("\r\n")) {
+            int colon = line.indexOf(':');
+            if (colon > 0 && line.substring(0, colon).strip().equalsIgnoreCase(name)) {
+                return line.substring(colon + 1).strip();
+            }
+        }
+        return "";
+    }
+
+    private static String payload(byte[] request) {
+        String raw = new String(request == null ? new byte[0] : request, StandardCharsets.ISO_8859_1);
+        int split = raw.indexOf("\r\n\r\n");
+        return split < 0 ? "" : raw.substring(split + 4);
+    }
+
+    /** Key paths only. A key that contains {@code .} is escaped, so {@code user.id} is not {@code user} / {@code id}. */
     private static List<String> jsonKeys(String body) {
+        if (deeperThan(body, MAX_JSON_DEPTH)) {
+            return null;
+        }
         try {
             JsonElement root = JsonParser.parseString(body);
             List<String> keys = new ArrayList<>();
-            collectKeys("", root, keys);
+            collectKeys("", root, keys, 0);
             Collections.sort(keys);
             return keys;
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | StackOverflowError e) {
             return null;
         }
     }
 
-    private static void collectKeys(String prefix, JsonElement element, List<String> keys) {
+    private static void collectKeys(String prefix, JsonElement element, List<String> keys, int depth) {
+        if (depth > MAX_JSON_DEPTH) {
+            throw new IllegalArgumentException("json too deep");
+        }
         if (element instanceof JsonObject object) {
             for (Map.Entry<String, JsonElement> entry : object.entrySet()) {
-                String path = prefix.isEmpty() ? entry.getKey() : prefix + "." + entry.getKey();
+                String segment = escape(entry.getKey());
+                String path = prefix.isEmpty() ? segment : prefix + "." + segment;
                 keys.add(path);
-                collectKeys(path, entry.getValue(), keys);
+                collectKeys(path, entry.getValue(), keys, depth + 1);
             }
         } else if (element instanceof JsonArray array) {
             for (JsonElement child : array) {
-                collectKeys(prefix, child, keys);
+                collectKeys(prefix, child, keys, depth + 1);
             }
         }
+    }
+
+    private static String escape(String key) {
+        return key.replace("\\", "\\\\").replace(".", "\\.");
+    }
+
+    static boolean deeperThan(String body, int max) {
+        int depth = 0;
+        boolean string = false;
+        boolean escape = false;
+        for (int i = 0; i < body.length(); i++) {
+            char c = body.charAt(i);
+            if (string) {
+                if (escape) {
+                    escape = false;
+                } else if (c == '\\') {
+                    escape = true;
+                } else if (c == '"') {
+                    string = false;
+                }
+                continue;
+            }
+            if (c == '"') {
+                string = true;
+            } else if (c == '{' || c == '[') {
+                depth++;
+                if (depth > max) {
+                    return true;
+                }
+            } else if (c == '}' || c == ']') {
+                depth = Math.max(0, depth - 1);
+            }
+        }
+        return false;
     }
 
     private static String hex(byte[] bytes) {

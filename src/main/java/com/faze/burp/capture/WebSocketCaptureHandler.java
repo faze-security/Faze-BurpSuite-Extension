@@ -40,7 +40,7 @@ public final class WebSocketCaptureHandler implements ProxyWebSocketCreationHand
             // message, so turning them on later also covers connections that are already open.
             String url = creation.upgradeRequest().url();
             creation.proxyWebSocket().registerProxyMessageHandler(new Messages(url));
-        } catch (RuntimeException e) {
+        } catch (Throwable e) {
             logOnce(e);
         }
     }
@@ -61,7 +61,7 @@ public final class WebSocketCaptureHandler implements ProxyWebSocketCreationHand
                     int limit = RedactionPolicy.MAX_BODY_BYTES + 1;
                     return (text.length() > limit ? text.substring(0, limit) : text).getBytes(StandardCharsets.UTF_8);
                 });
-            } catch (RuntimeException e) {
+            } catch (Throwable e) {
                 logOnce(e);
             }
             return TextMessageReceivedAction.continueWith(message);
@@ -78,7 +78,7 @@ public final class WebSocketCaptureHandler implements ProxyWebSocketCreationHand
                 // Binary frames are never uploaded (metadata only), so no payload bytes are copied at all.
                 core.onWebSocketMessage(url, message.direction() == Direction.CLIENT_TO_SERVER, true,
                         () -> new byte[0]);
-            } catch (RuntimeException e) {
+            } catch (Throwable e) {
                 logOnce(e);
             }
             return BinaryMessageReceivedAction.continueWith(message);
@@ -90,7 +90,7 @@ public final class WebSocketCaptureHandler implements ProxyWebSocketCreationHand
         }
     }
 
-    private void logOnce(RuntimeException e) {
+    private void logOnce(Throwable e) {
         if (errorLogged.compareAndSet(false, true)) {
             logging.logToError("FAZE WebSocket capture error (further errors suppressed): "
                     + e.getClass().getSimpleName());

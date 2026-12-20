@@ -6,33 +6,58 @@ on:
       - "v*"
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  release:
+  build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@3a4f6e1af504cf6a31855fa899c6aa5355ba6c12 # v4.7.0
         with:
           distribution: temurin
           java-version: "21"
-      - name: Build
-        run: chmod +x gradlew && ./gradlew clean build
-      - name: Tag matches the build version
+      - name: Tag matches the build and is on master
         run: |
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' build.gradle.kts)
           test -n "$version"
           test "v${version}" = "${GITHUB_REF_NAME}"
+          git fetch origin master
+          git merge-base --is-ancestor "${GITHUB_SHA}" origin/master
+      - name: Build
+        run: chmod +x gradlew && ./gradlew clean build
+      - name: Release files exist
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' build.gradle.kts)
           test -f "build/libs/faze-burp-extension-${version}.jar"
           test -f "build/libs/faze-burp-extension-${version}.jar.sha256"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: extension
+          path: |
+            build/libs/faze-burp-extension-*.jar
+            build/libs/faze-burp-extension-*.jar.sha256
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: extension
+          path: dist
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          version=$(sed -n 's/^version = "\(.*\)"/\1/p' build.gradle.kts)
-          gh release create "${GITHUB_REF_NAME}" \
-            "build/libs/faze-burp-extension-${version}.jar" \
-            "build/libs/faze-burp-extension-${version}.jar.sha256" \
-            --title "FAZE Burp extension ${version}" \
+          jar=$(find dist -name 'faze-burp-extension-*.jar' ! -name '*-dev.jar' | head -n 1)
+          test -n "$jar"
+          test -f "${jar}.sha256"
+          gh release create "${GITHUB_REF_NAME}" "$jar" "${jar}.sha256" \
+            --title "FAZE Burp extension ${GITHUB_REF_NAME#v}" \
             --notes "Production JAR for Burp Suite. Check the SHA-256 file before loading it."

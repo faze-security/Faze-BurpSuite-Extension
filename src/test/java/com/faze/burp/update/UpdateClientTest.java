@@ -136,6 +136,8 @@ class UpdateClientTest {
         assertTrue(UpdateHosts.isUpdateTraffic(
                 "https://api.github.com/repos/faze-security/Faze-BurpSuite-Extension/releases/latest"));
         assertFalse(UpdateHosts.isUpdateTraffic("https://github.com/faze-security/Faze-BurpSuite-Extension"));
+        assertFalse(UpdateHosts.isUpdateTraffic("https://release-assets.githubusercontent.com/github-production-release-asset/1"));
+        assertFalse(UpdateHosts.isUpdateTraffic("https://objects.githubusercontent.com/github-production-release-asset/1"));
     }
 
     @Test

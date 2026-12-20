@@ -4,6 +4,7 @@ import com.faze.burp.api.ApiResponse;
 import com.faze.burp.api.GatewayTransport;
 import com.faze.burp.auth.SessionManager;
 import com.faze.burp.capture.CaptureRecord;
+import com.faze.burp.capture.ContentDeduper;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -51,6 +52,7 @@ public final class BatchUploader implements Runnable {
     private final RetryPolicy retry;
     private final TokenBucket bucket;
     private final Sleeper sleeper;
+    private final ContentDeduper deduper;
     /** Only touched by the worker thread. Bounded because dropped records never report back. */
     private final Map<String, Integer> attempts = new LinkedHashMap<>(256, 0.75f, false) {
         @Override
@@ -62,12 +64,18 @@ public final class BatchUploader implements Runnable {
 
     public BatchUploader(CaptureQueue queue, SessionManager sessions, TrafficLog log, RetryPolicy retry,
                          TokenBucket bucket, Sleeper sleeper) {
+        this(queue, sessions, log, retry, bucket, sleeper, null);
+    }
+
+    public BatchUploader(CaptureQueue queue, SessionManager sessions, TrafficLog log, RetryPolicy retry,
+                         TokenBucket bucket, Sleeper sleeper, ContentDeduper deduper) {
         this.queue = queue;
         this.sessions = sessions;
         this.log = log;
         this.retry = retry;
         this.bucket = bucket;
         this.sleeper = sleeper;
+        this.deduper = deduper;
     }
 
     public void stop() {
@@ -129,6 +137,9 @@ public final class BatchUploader implements Runnable {
         }
         List<CaptureRecord> again = currentOnly(outcome.retry(), sessions.generation());
         for (CaptureRecord r : queue.requeueFront(again)) {
+            if (deduper != null) {
+                deduper.forget(r.generation(), r);
+            }
             finish(r, TrafficLog.Outcome.DROPPED, "queue full");
         }
         pause(outcome.pauseMillis(), s.generation());

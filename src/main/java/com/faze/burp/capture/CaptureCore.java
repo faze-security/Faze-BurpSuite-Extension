@@ -209,24 +209,25 @@ public final class CaptureCore {
             if (r.generation() != generation.getAsLong()) {
                 continue;
             }
-            if (deduper.seen(r.generation(), r)) {
+            if (!deduper.claim(r.generation(), r)) {
                 log.add(new TrafficLog.Entry(Instant.now(clock), r.source(), r.method(), r.url(), r.statusCode(),
                         TrafficLog.Outcome.DUPLICATE, "same parameters, not sent"));
                 continue;
             }
-            int lost = queue.offer(r);
-            boolean kept = queue.isNewest(r);
-            if (kept) {
-                // Remembered only once it is really queued, so a record the queue refused can be captured again.
-                deduper.remember(r.generation(), r);
+            CaptureQueue.Admission admission = queue.admit(r);
+            for (CaptureRecord dropped : admission.evicted()) {
+                deduper.forget(dropped.generation(), dropped);
+            }
+            if (admission.kept()) {
                 log.add(new TrafficLog.Entry(Instant.now(clock), r.source(), r.method(), r.url(), r.statusCode(),
                         TrafficLog.Outcome.QUEUED, r.response().length == 0 ? "request only" : ""));
             } else {
+                // The claim is released so a record the queue refused can be captured again.
+                deduper.forget(r.generation(), r);
                 log.add(new TrafficLog.Entry(Instant.now(clock), r.source(), r.method(), r.url(), r.statusCode(),
                         TrafficLog.Outcome.DROPPED, "does not fit in the queue"));
-                lost = Math.max(0, lost - 1);
             }
-            for (int i = 0; i < lost; i++) {
+            for (int i = 0; i < admission.evicted().size(); i++) {
                 log.add(new TrafficLog.Entry(Instant.now(clock), "", "", "", 0, TrafficLog.Outcome.DROPPED,
                         "queue full, oldest record dropped"));
             }

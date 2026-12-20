@@ -28,31 +28,39 @@ public final class CaptureQueue {
         this.budget = budget;
     }
 
+    /** Records removed to make room, and whether {@code record} itself was kept. */
+    public record Admission(boolean kept, List<CaptureRecord> evicted) {
+    }
+
     /** Returns how many records were dropped to make room (or 1 if this record itself did not fit). */
     public synchronized int offer(CaptureRecord record) {
+        Admission admission = admit(record);
+        return admission.evicted().size() + (admission.kept() ? 0 : 1);
+    }
+
+    /** Queues {@code record}, returning every older record dropped to make room. */
+    public synchronized Admission admit(CaptureRecord record) {
         long size = record.memoryBytes();
         if (size > MAX_BYTES) {
             dropped.incrementAndGet();
-            return 1;
+            return new Admission(false, List.of());
         }
-        int lost = 0;
+        List<CaptureRecord> evicted = new ArrayList<>();
         while (!records.isEmpty() && (records.size() >= MAX_RECORDS || bytes + size > MAX_BYTES)) {
-            removeLocked(records.pollFirst());
-            lost++;
+            evicted.add(dropFirst());
         }
         while (!budget.tryReserve(size)) {
             if (records.isEmpty()) {
-                dropped.addAndGet(lost + 1L);
-                return lost + 1;
+                dropped.addAndGet(evicted.size() + 1L);
+                return new Admission(false, List.copyOf(evicted));
             }
-            removeLocked(records.pollFirst());
-            lost++;
+            evicted.add(dropFirst());
         }
         records.addLast(record);
         bytes += size;
-        dropped.addAndGet(lost);
+        dropped.addAndGet(evicted.size());
         notifyAll();
-        return lost;
+        return new Admission(true, List.copyOf(evicted));
     }
 
     /** True when {@code record} is the most recently queued one, i.e. the last {@link #offer} kept it. */
@@ -123,6 +131,12 @@ public final class CaptureQueue {
 
     public long dropped() {
         return dropped.get();
+    }
+
+    private CaptureRecord dropFirst() {
+        CaptureRecord oldest = records.pollFirst();
+        removeLocked(oldest);
+        return oldest;
     }
 
     private void removeLocked(CaptureRecord record) {

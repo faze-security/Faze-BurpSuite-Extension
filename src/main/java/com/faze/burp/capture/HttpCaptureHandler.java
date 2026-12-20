@@ -35,7 +35,7 @@ public final class HttpCaptureHandler implements HttpHandler {
                 core.onRequest(request.messageId(), tool, request::url, request::method,
                         () -> bounded(request.toByteArray(), request.bodyOffset()));
             }
-        } catch (RuntimeException e) {
+        } catch (Throwable e) {
             logOnce(e);
         }
         return RequestToBeSentAction.continueWith(request);
@@ -46,7 +46,7 @@ public final class HttpCaptureHandler implements HttpHandler {
         try {
             core.onResponse(response.messageId(), response.statusCode(),
                     () -> bounded(response.toByteArray(), response.bodyOffset()));
-        } catch (RuntimeException e) {
+        } catch (Throwable e) {
             logOnce(e);
         }
         return ResponseReceivedAction.continueWith(response);
@@ -62,7 +62,7 @@ public final class HttpCaptureHandler implements HttpHandler {
         return all.subArray(0, (int) limit).getBytes();
     }
 
-    private void logOnce(RuntimeException e) {
+    private void logOnce(Throwable e) {
         if (errorLogged.compareAndSet(false, true)) {
             logging.logToError("FAZE capture error (further errors suppressed): " + e.getClass().getSimpleName());
         }

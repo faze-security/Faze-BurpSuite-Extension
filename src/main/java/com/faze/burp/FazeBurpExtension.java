@@ -57,7 +57,7 @@ public final class FazeBurpExtension implements BurpExtension {
         ExecutorService background = Executors.newSingleThreadExecutor(daemon("faze-session"));
         BatchUploader uploader = new BatchUploader(queue, sessions, log,
                 new RetryPolicy(() -> ThreadLocalRandom.current().nextDouble()),
-                new TokenBucket(1.0, 2, System.nanoTime()), Thread::sleep);
+                new TokenBucket(1.0, 2, System.nanoTime()), Thread::sleep, deduper);
         Thread uploadThread = daemon("faze-uploader").newThread(uploader);
 
         Runnable clearCaptured = () -> {

@@ -142,10 +142,11 @@ class CaptureCoreTest {
         CaptureRecord r = new CaptureRecord("c1", "PROXY", "GET", IN, 200, huge, new byte[0], false, false,
                 Instant.now(), 101, "x", 1);
         ContentDeduper deduper = new ContentDeduper();
-        assertFalse(deduper.seen(1, r));
+        assertTrue(deduper.claim(1, r));
         assertEquals(1, queue.offer(r));
         assertFalse(queue.isNewest(r));
-        assertFalse(deduper.seen(1, r));
+        deduper.forget(1, r);
+        assertTrue(deduper.claim(1, r));
     }
 
     @Test
@@ -282,6 +283,70 @@ class CaptureCoreTest {
         github.onRequest(3, ToolType.PROXY, () -> "https://app.example.com/", () -> "GET", () -> copy(REQ));
         assertEquals(2, pairing.size());
         assertEquals(1, log.skippedOutOfScope());
+
+        ScopeMatcher cdnScope = new ScopeMatcher(
+                List.of(ScopeAsset.parse(12, "release-assets.githubusercontent.com", "https", "web").orElseThrow()),
+                List.of(), "v1");
+        CaptureCore cdn = new CaptureCore(capturing::get, () -> false, () -> cdnScope, generation::get, pairing, queue,
+                log, clock, new ContentDeduper(), () -> "https://api.faze.security");
+        cdn.onRequest(4, ToolType.PROXY, () -> "https://release-assets.githubusercontent.com/github-production-release-asset/1",
+                () -> "GET", () -> copy(REQ));
+        assertEquals(3, pairing.size());
+    }
+
+    @Test
+    void websocketDirectionAndPayloadAreKept() {
+        CaptureCore sockets = new CaptureCore(capturing::get, () -> true, this::coreScope, generation::get, pairing, queue,
+                log, clock, new ContentDeduper(), () -> "");
+        sockets.onWebSocketMessage("wss://app.example.com/socket", true, false,
+                () -> "{\"op\":\"sub\",\"id\":1}".getBytes(StandardCharsets.UTF_8));
+        sockets.onWebSocketMessage("wss://app.example.com/socket", false, false,
+                () -> "{\"op\":\"sub\",\"id\":1}".getBytes(StandardCharsets.UTF_8));
+        sockets.onWebSocketMessage("wss://app.example.com/socket", true, false,
+                () -> "{\"op\":\"sub\",\"id\":2}".getBytes(StandardCharsets.UTF_8));
+        assertEquals(3, queue.size());
+        assertEquals(0, log.duplicates());
+    }
+
+    @Test
+    void parameterNamesThatContainCommasStayDistinct() {
+        request(1, ToolType.PROXY, "https://app.example.com/?a,b=1");
+        core.onResponse(1, 200, () -> RESP);
+        request(2, ToolType.PROXY, "https://app.example.com/?a=1&b=2");
+        core.onResponse(2, 200, () -> RESP);
+        assertEquals(2, queue.size());
+        assertEquals(0, log.duplicates());
+    }
+
+    @Test
+    void evictedShapeCanBeCapturedAgain() {
+        for (int i = 0; i < CaptureQueue.MAX_RECORDS; i++) {
+            request(i + 1, ToolType.PROXY, "https://app.example.com/p" + i);
+            core.onResponse(i + 1, 200, () -> RESP);
+        }
+        request(10_000, ToolType.PROXY, "https://app.example.com/new");
+        core.onResponse(10_000, 200, () -> RESP);
+        assertEquals(CaptureQueue.MAX_RECORDS, queue.size());
+        request(10_001, ToolType.PROXY, "https://app.example.com/p0");
+        core.onResponse(10_001, 200, () -> RESP);
+        assertEquals(0, log.duplicates());
+        assertEquals(CaptureQueue.MAX_RECORDS, queue.size());
+    }
+
+    @Test
+    void deepJsonDoesNotEscapeCapture() {
+        String deep = "[".repeat(ContentDeduper.MAX_JSON_DEPTH + 8) + "0" + "]".repeat(ContentDeduper.MAX_JSON_DEPTH + 8);
+        byte[] body = ("POST /json HTTP/1.1\r\nHost: app.example.com\r\nContent-Type: application/json\r\n\r\n" + deep)
+                .getBytes(StandardCharsets.ISO_8859_1);
+        core.onRequest(1, ToolType.PROXY, () -> "https://app.example.com/json", () -> "POST", () -> body);
+        core.onResponse(1, 200, () -> RESP);
+        assertEquals(1, queue.size());
+    }
+
+    private ScopeMatcher coreScope() {
+        return new ScopeMatcher(
+                List.of(ScopeAsset.parse(101, "app.example.com", "https", "web").orElseThrow()),
+                List.of("/logout"), "v1");
     }
 
     @Test
