@@ -8,6 +8,7 @@ import java.lang.reflect.Proxy;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** The default (production) build must ignore any stored or typed API URL. */
 class ApiUrlLockTest {
@@ -16,6 +17,9 @@ class ApiUrlLockTest {
     void productionBuildIsLockedByDefault() {
         assertFalse(BuildInfo.customApiUrlAllowed());
         assertEquals("1.0.0", BuildInfo.version());
+        assertEquals("prod", BuildInfo.channel());
+        assertEquals("master", BuildInfo.updateBranch());
+        assertTrue(BuildInfo.releaseDownloadAllowed());
     }
 
     @Test

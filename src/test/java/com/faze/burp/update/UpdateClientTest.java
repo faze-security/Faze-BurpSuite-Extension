@@ -26,6 +26,8 @@ class UpdateClientTest {
     final AtomicReference<String> seenKey = new AtomicReference<>();
     volatile int latestStatus = 200;
     volatile String latestBody = "";
+    volatile int versionStatus = 200;
+    volatile String versionBody = "";
     volatile byte[] jar = jarBytes();
     volatile String shaLine;
     volatile String redirectTo;
@@ -39,6 +41,7 @@ class UpdateClientTest {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         port = server.getAddress().getPort();
         latestBody = releaseJson("1.0.1", jar.length);
+        versionBody = versionJson("1.0.1");
         server.createContext("/", ex -> {
             seenKey.set(ex.getRequestHeaders().getFirst("apikey"));
             String path = ex.getRequestURI().getPath();
@@ -50,7 +53,10 @@ class UpdateClientTest {
             }
             byte[] out;
             int status = 200;
-            if (path.equals(UpdateHosts.LATEST_PATH)) {
+            if (path.equals(UpdateHosts.VERSION_PATH)) {
+                status = versionStatus;
+                out = versionBody.getBytes(StandardCharsets.UTF_8);
+            } else if (path.equals(UpdateHosts.LATEST_PATH)) {
                 status = latestStatus;
                 out = latestBody.getBytes(StandardCharsets.UTF_8);
             } else if (path.endsWith(".sha256")) {
@@ -83,16 +89,40 @@ class UpdateClientTest {
         assertEquals("1.0.1", newer.offer().version().toString());
         assertEquals(null, seenKey.get());
 
+        versionBody = versionJson("1.0.0");
         latestBody = releaseJson("1.0.0", jar.length);
         assertEquals(UpdateClient.Kind.UP_TO_DATE, client.check().kind());
         client.close();
     }
 
     @Test
-    void missingReleaseIsReportedWithoutAnOffer() throws Exception {
-        latestStatus = 404;
+    void missingVersionFileIsReportedWithoutAnOffer() throws Exception {
+        versionStatus = 404;
         UpdateClient client = client();
         assertEquals(UpdateClient.Kind.NO_RELEASE, client.check().kind());
+        client.close();
+    }
+
+    @Test
+    void newerBranchVersionWithoutAReleaseHasNoDownload() throws Exception {
+        latestStatus = 404;
+        UpdateClient client = client();
+        UpdateClient.CheckResult result = client.check();
+        assertEquals(UpdateClient.Kind.AVAILABLE, result.kind());
+        assertEquals("1.0.1", result.remote().toString());
+        assertEquals(null, result.offer());
+        client.close();
+    }
+
+    @Test
+    void stagingChannelDoesNotOfferAProductionDownload() throws Exception {
+        UpdateClient client = new UpdateClient(
+                URI.create("http://127.0.0.1:" + port + UpdateHosts.VERSION_PATH + "?ref=staging"),
+                URI.create("http://127.0.0.1:" + port + UpdateHosts.LATEST_PATH),
+                false, true);
+        UpdateClient.CheckResult result = client.check();
+        assertEquals(UpdateClient.Kind.AVAILABLE, result.kind());
+        assertEquals(null, result.offer());
         client.close();
     }
 
@@ -126,6 +156,11 @@ class UpdateClientTest {
     @Test
     void productionAllowlistRejectsOtherHostsAndTheDevJar() {
         assertTrue(UpdateHosts.allowed(UpdateHosts.LATEST, true));
+        assertTrue(UpdateHosts.allowed(UpdateHosts.versionUri("master"), true));
+        assertTrue(UpdateHosts.allowed(UpdateHosts.versionUri("staging"), true));
+        assertTrue(UpdateHosts.allowed(UpdateHosts.versionUri("dev"), true));
+        assertFalse(UpdateHosts.allowed(URI.create(
+                "https://api.github.com" + UpdateHosts.VERSION_PATH + "?ref=main"), true));
         assertFalse(UpdateHosts.allowed(URI.create("https://evil.example" + UpdateHosts.LATEST_PATH), true));
         assertFalse(UpdateHosts.allowed(URI.create(
                 "https://github.com/faze-security/Faze-BurpSuite-Extension/releases/download/v1.0.1/faze-burp-extension-1.0.1-dev.jar"),
@@ -135,6 +170,8 @@ class UpdateClientTest {
                 false));
         assertTrue(UpdateHosts.isUpdateTraffic(
                 "https://api.github.com/repos/faze-security/Faze-BurpSuite-Extension/releases/latest"));
+        assertTrue(UpdateHosts.isUpdateTraffic(
+                "https://api.github.com/repos/faze-security/Faze-BurpSuite-Extension/contents/VERSION?ref=master"));
         assertFalse(UpdateHosts.isUpdateTraffic("https://github.com/faze-security/Faze-BurpSuite-Extension"));
         assertFalse(UpdateHosts.isUpdateTraffic("https://release-assets.githubusercontent.com/github-production-release-asset/1"));
         assertFalse(UpdateHosts.isUpdateTraffic("https://objects.githubusercontent.com/github-production-release-asset/1"));
@@ -155,7 +192,15 @@ class UpdateClientTest {
     }
 
     private UpdateClient client() {
-        return new UpdateClient(URI.create("http://127.0.0.1:" + port + UpdateHosts.LATEST_PATH), true);
+        return new UpdateClient(
+                URI.create("http://127.0.0.1:" + port + UpdateHosts.VERSION_PATH + "?ref=master"),
+                URI.create("http://127.0.0.1:" + port + UpdateHosts.LATEST_PATH),
+                true, true);
+    }
+
+    private static String versionJson(String version) {
+        String encoded = java.util.Base64.getEncoder().encodeToString((version + "\n").getBytes(StandardCharsets.UTF_8));
+        return "{\"encoding\":\"base64\",\"content\":\"" + encoded + "\"}";
     }
 
     private String releaseJson(String version, int size) {

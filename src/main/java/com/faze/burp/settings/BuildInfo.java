@@ -28,6 +28,26 @@ public final class BuildInfo {
         return ExtensionVersion.parse(raw).map(ExtensionVersion::toString).orElse("0.0.0");
     }
 
+    /** {@code prod}, {@code staging}, or {@code dev}. Anything else is treated as production. */
+    public static String channel() {
+        String raw = BUILD.getProperty("channel", "prod").strip();
+        return raw.equals("staging") || raw.equals("dev") ? raw : "prod";
+    }
+
+    /** Branch whose {@code VERSION} file this JAR compares against. */
+    public static String updateBranch() {
+        return switch (channel()) {
+            case "dev" -> "dev";
+            case "staging" -> "staging";
+            default -> "master";
+        };
+    }
+
+    /** Only the production channel downloads a published production JAR. */
+    public static boolean releaseDownloadAllowed() {
+        return channel().equals("prod");
+    }
+
     /** Anything unreadable means production (locked) and an unknown version. */
     private static Properties load() {
         Properties p = new Properties();

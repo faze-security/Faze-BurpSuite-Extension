@@ -16,7 +16,15 @@ public final class UpdateHosts {
     public static final String OWNER = "faze-security";
     public static final String REPO = "Faze-BurpSuite-Extension";
     public static final String LATEST_PATH = "/repos/" + OWNER + "/" + REPO + "/releases/latest";
+    public static final String VERSION_PATH = "/repos/" + OWNER + "/" + REPO + "/contents/VERSION";
     public static final URI LATEST = URI.create("https://api.github.com" + LATEST_PATH);
+
+    public static URI versionUri(String branch) {
+        if (!"master".equals(branch) && !"staging".equals(branch) && !"dev".equals(branch)) {
+            throw new IllegalArgumentException("update branch");
+        }
+        return URI.create("https://api.github.com" + VERSION_PATH + "?ref=" + branch);
+    }
     public static final String DOWNLOAD_PREFIX = "/" + OWNER + "/" + REPO + "/releases/download/";
 
     private static final Set<String> DOWNLOAD_HOSTS = Set.of(
@@ -40,14 +48,19 @@ public final class UpdateHosts {
         String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
         String host = uri.getHost().toLowerCase(Locale.ROOT);
         if (loopbackHttp && scheme.equals("http") && loopback(host)) {
-            return metadata || uri.getRawQuery() == null;
+            return !metadata || uri.getRawQuery() == null || versionRef(uri.getRawQuery());
         }
         if (!scheme.equals("https")) {
             return false;
         }
         if (metadata) {
-            return host.equals("api.github.com") && uri.getRawQuery() == null
-                    && LATEST_PATH.equals(uri.getRawPath());
+            if (!host.equals("api.github.com")) {
+                return false;
+            }
+            String path = uri.getRawPath();
+            String query = uri.getRawQuery();
+            return (LATEST_PATH.equals(path) && query == null)
+                    || (VERSION_PATH.equals(path) && versionRef(query));
         }
         if (!DOWNLOAD_HOSTS.contains(host)) {
             return false;
@@ -71,13 +84,17 @@ public final class UpdateHosts {
             String host = t.host();
             String path = t.path() == null ? "" : t.path();
             if (host.equals("api.github.com")) {
-                return LATEST_PATH.equals(path);
+                return LATEST_PATH.equals(path) || VERSION_PATH.equals(path);
             }
             if (host.equals("github.com")) {
                 return path.startsWith(DOWNLOAD_PREFIX);
             }
             return false;
         }).orElse(false);
+    }
+
+    private static boolean versionRef(String query) {
+        return "ref=master".equals(query) || "ref=staging".equals(query) || "ref=dev".equals(query);
     }
 
     private static boolean loopback(String host) {

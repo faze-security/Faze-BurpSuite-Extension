@@ -5,7 +5,11 @@ plugins {
 }
 
 group = "com.faze.burp"
-version = "1.0.0"
+version = rootProject.file("VERSION").readText().trim().also {
+    require(it.matches(Regex("""(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})"""))) {
+        "VERSION must be major.minor.patch"
+    }
+}
 
 java {
     toolchain {
@@ -42,22 +46,45 @@ tasks.test {
     }
 }
 
-// Production (default): API URL fixed to the official FAZE API. `-PcustomApiUrl=true` builds a
-// separate "-dev" JAR for local testing whose login form lets the URL be edited.
-val customApiUrl = (project.findProperty("customApiUrl") as String?) == "true"
+// Production (default) checks VERSION on master and locks the API URL.
+// `-Pchannel=staging` checks the staging branch and stays locked to the official API.
+// `-Pchannel=dev` or `-PcustomApiUrl=true` builds the local-test JAR and checks the dev branch.
+val requestedChannel = (project.findProperty("channel") as String?)?.trim()?.lowercase()
+val customApiUrl = requestedChannel == "dev"
+        || (requestedChannel == null && (project.findProperty("customApiUrl") as String?) == "true")
+val channel = when {
+    customApiUrl -> "dev"
+    requestedChannel == "staging" -> "staging"
+    requestedChannel == null || requestedChannel == "prod" -> "prod"
+    else -> error("channel must be prod, staging, or dev")
+}
+val updateBranch = when (channel) {
+    "dev" -> "dev"
+    "staging" -> "staging"
+    else -> "master"
+}
+val jarSuffix = when (channel) {
+    "dev" -> "-dev"
+    "staging" -> "-staging"
+    else -> ""
+}
 
 tasks.processResources {
     inputs.property("customApiUrl", customApiUrl)
+    inputs.property("channel", channel)
+    inputs.property("updateBranch", updateBranch)
     filesMatching("faze-build.properties") {
         expand(
             "customApiUrl" to customApiUrl.toString(),
             "version" to project.version.toString(),
+            "channel" to channel,
+            "updateBranch" to updateBranch,
         )
     }
 }
 
 tasks.jar {
-    archiveFileName.set("faze-burp-extension-${project.version}${if (customApiUrl) "-dev" else ""}.jar")
+    archiveFileName.set("faze-burp-extension-${project.version}${jarSuffix}.jar")
     manifest {
         attributes(
             "Implementation-Title" to "FAZE Burp Suite Extension",

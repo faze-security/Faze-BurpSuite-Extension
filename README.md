@@ -20,7 +20,7 @@ See [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) for what was verified and what 
 - Bounded in-memory queue (no disk spool), batched upload with per-record acknowledgement and retries using the same ids.
 - Traffic, Assets and About views. Light / Dark / System appearance.
 - Viewers can log in, but capture stays disabled (Editor role required).
-- The extension checks the latest GitHub release on startup. A newer version is shown in the FAZE tab. Download asks first, checks the published SHA-256, and saves the production JAR beside the current one. The running extension is not replaced; load the new JAR in Burp.
+- The extension checks the `VERSION` file on startup. A production JAR reads `master`, a staging JAR reads `staging`, and a dev JAR reads `dev`. A newer version is shown in the FAZE tab. Only the production JAR offers a download, and only when a GitHub release matches that version. Download asks first, checks the published SHA-256, and saves the production JAR beside the current one. The running extension is not replaced; load the new JAR in Burp.
 
 The extension never blocks, modifies, replays or re-sends the assessed application's traffic.
 
@@ -37,7 +37,7 @@ Output: `build/libs/faze-burp-extension-1.0.0.jar` and its `.sha256`. Compilatio
 
 ## Install in Burp
 
-Burp → **Extensions** → **Installed** → **Add** → type **Java** → select the JAR. A **FAZE** tab appears. The production JAR always uses `https://api.faze.security` and shows no URL field, so users cannot redirect their credentials; any stored URL preference is ignored. For local testing only, build a separate JAR with `.\gradlew.bat jar -PcustomApiUrl=true` (`build/libs/faze-burp-extension-1.0.0-dev.jar`), whose login form has an editable URL (plain `http` only for `localhost`/`127.0.0.1`). Never distribute the `-dev` JAR.
+Burp → **Extensions** → **Installed** → **Add** → type **Java** → select the JAR. A **FAZE** tab appears. The production JAR always uses `https://api.faze.security` and shows no URL field, so users cannot redirect their credentials; any stored URL preference is ignored. Build staging with `.\gradlew.bat jar -Pchannel=staging` (`build/libs/faze-burp-extension-1.0.0-staging.jar`). That JAR stays locked to the official API and checks the `staging` branch. For local testing only, build `.\gradlew.bat jar -Pchannel=dev` (`build/libs/faze-burp-extension-1.0.0-dev.jar`), whose login form has an editable URL (plain `http` only for `localhost`/`127.0.0.1`) and which checks the `dev` branch. Never distribute the `-dev` JAR.
 
 ## Layout
 

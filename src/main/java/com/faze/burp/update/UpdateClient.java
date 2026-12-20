@@ -15,6 +15,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -45,20 +46,29 @@ public final class UpdateClient {
 
     public enum Kind { UP_TO_DATE, NO_RELEASE, AVAILABLE }
 
-    public record CheckResult(Kind kind, ReleaseOffer offer) {
+    public record CheckResult(Kind kind, ExtensionVersion remote, ReleaseOffer offer) {
     }
 
     private final HttpClient http;
+    private final URI versionUri;
     private final URI latest;
+    private final boolean offerDownload;
     private final boolean loopbackHttp;
 
     public UpdateClient() {
-        this(UpdateHosts.LATEST, false);
+        this(UpdateHosts.versionUri(BuildInfo.updateBranch()), UpdateHosts.LATEST,
+                BuildInfo.releaseDownloadAllowed(), false);
     }
 
     /** Test client. Loopback HTTP is accepted only here, never by the production constructor. */
-    UpdateClient(URI latest, boolean loopbackHttp) {
+    UpdateClient(URI versionUri, boolean loopbackHttp) {
+        this(versionUri, versionUri.resolve("/releases/latest"), true, loopbackHttp);
+    }
+
+    UpdateClient(URI versionUri, URI latest, boolean offerDownload, boolean loopbackHttp) {
+        this.versionUri = versionUri;
         this.latest = latest;
+        this.offerDownload = offerDownload;
         this.loopbackHttp = loopbackHttp;
         this.http = HttpClient.newBuilder()
                 .followRedirects(HttpClient.Redirect.NEVER)
@@ -70,23 +80,61 @@ public final class UpdateClient {
         http.shutdownNow();
     }
 
-    /** One request to the latest-release URL. A newer release must include the JAR and its SHA-256. */
+    /**
+     * Reads {@code VERSION} from this JAR's branch. Production may also offer the matching
+     * GitHub release for download. Staging and dev only report the branch version.
+     */
     public CheckResult check() throws UpdateException {
-        HttpResult result = get(latest, true, MAX_METADATA_BYTES, 20);
+        HttpResult result = get(versionUri, true, MAX_METADATA_BYTES, 20);
         if (result.status == 404) {
-            return new CheckResult(Kind.NO_RELEASE, null);
+            return new CheckResult(Kind.NO_RELEASE, null, null);
         }
         if (result.status != 200) {
             throw new UpdateException(result.status == 403 || result.status == 429
                     ? "GitHub refused the update check. Try again later."
                     : "Update check failed (HTTP " + result.status + ").");
         }
-        ReleaseOffer offer = parseRelease(new String(result.body, StandardCharsets.UTF_8), loopbackHttp);
+        ExtensionVersion remote = parseVersionFile(new String(result.body, StandardCharsets.UTF_8));
         ExtensionVersion current = ExtensionVersion.parse(BuildInfo.version()).orElse(new ExtensionVersion(0, 0, 0));
-        if (offer.version().compareTo(current) <= 0) {
-            return new CheckResult(Kind.UP_TO_DATE, null);
+        if (remote.compareTo(current) <= 0) {
+            return new CheckResult(Kind.UP_TO_DATE, remote, null);
         }
-        return new CheckResult(Kind.AVAILABLE, offer);
+        return new CheckResult(Kind.AVAILABLE, remote, offerDownload ? releaseFor(remote) : null);
+    }
+
+    /** A release is offered only when its tag matches the newer branch version. */
+    private ReleaseOffer releaseFor(ExtensionVersion remote) {
+        try {
+            HttpResult result = get(latest, true, MAX_METADATA_BYTES, 20);
+            if (result.status != 200) {
+                return null;
+            }
+            ReleaseOffer offer = parseRelease(new String(result.body, StandardCharsets.UTF_8), loopbackHttp);
+            return offer.version().equals(remote) ? offer : null;
+        } catch (UpdateException e) {
+            return null;
+        }
+    }
+
+    static ExtensionVersion parseVersionFile(String json) throws UpdateException {
+        JsonObject root;
+        try {
+            root = JsonParser.parseString(json).getAsJsonObject();
+        } catch (JsonParseException | IllegalStateException e) {
+            throw new UpdateException("GitHub returned an unreadable VERSION file.", e);
+        }
+        if (!"base64".equals(text(root, "encoding"))) {
+            throw new UpdateException("GitHub returned an unreadable VERSION file.");
+        }
+        String encoded = text(root, "content").replaceAll("\\s", "");
+        String decoded;
+        try {
+            decoded = new String(Base64.getDecoder().decode(encoded), StandardCharsets.UTF_8).strip();
+        } catch (IllegalArgumentException e) {
+            throw new UpdateException("GitHub returned an unreadable VERSION file.", e);
+        }
+        return ExtensionVersion.parse(decoded)
+                .orElseThrow(() -> new UpdateException("The VERSION file on this branch is not a version."));
     }
 
     /**

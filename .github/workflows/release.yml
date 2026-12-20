@@ -21,7 +21,7 @@ jobs:
           java-version: "21"
       - name: Tag matches the build and is on master
         run: |
-          version=$(sed -n 's/^version = "\(.*\)"/\1/p' build.gradle.kts)
+          version=$(tr -d '[:space:]' < VERSION)
           test -n "$version"
           test "v${version}" = "${GITHUB_REF_NAME}"
           git fetch origin master
@@ -30,7 +30,7 @@ jobs:
         run: chmod +x gradlew && ./gradlew clean build
       - name: Release files exist
         run: |
-          version=$(sed -n 's/^version = "\(.*\)"/\1/p' build.gradle.kts)
+          version=$(tr -d '[:space:]' < VERSION)
           test -f "build/libs/faze-burp-extension-${version}.jar"
           test -f "build/libs/faze-burp-extension-${version}.jar.sha256"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

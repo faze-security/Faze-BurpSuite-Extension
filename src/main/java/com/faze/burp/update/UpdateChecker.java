@@ -64,16 +64,22 @@ public final class UpdateChecker {
                 switch (result.kind()) {
                     case NO_RELEASE -> {
                         offer = null;
-                        publish(new View(State.NONE, "No published release on GitHub yet.", null, null));
+                        publish(new View(State.NONE,
+                                "No VERSION file on the " + BuildInfo.updateBranch() + " branch.", null, null));
                     }
                     case UP_TO_DATE -> {
                         offer = null;
-                        publish(new View(State.CURRENT, "Version " + BuildInfo.version() + " is up to date.", null, null));
+                        publish(new View(State.CURRENT,
+                                "Version " + BuildInfo.version() + " is up to date with " + BuildInfo.updateBranch() + ".",
+                                null, null));
                     }
                     case AVAILABLE -> {
                         offer = result.offer();
-                        publish(new View(State.AVAILABLE,
-                                "Version " + result.offer().version() + " is available.", result.offer(), null));
+                        String message = offer == null
+                                ? "Version " + result.remote() + " is on " + BuildInfo.updateBranch()
+                                + ". No release download is published for this channel."
+                                : "Version " + offer.version() + " is available.";
+                        publish(new View(State.AVAILABLE, message, offer, null));
                     }
                 }
             } catch (UpdateClient.UpdateException e) {
