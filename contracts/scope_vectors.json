@@ -1,0 +1,1092 @@
+{
+  "description": "Golden scope vectors shared by the Java ScopeMatcher (JUnit) and Finder-host burp_capture/scope.py (pytest). Keep both copies byte-identical.",
+  "match": [
+    {
+      "name": "bare_host_https_default_port",
+      "assets": [
+        {
+          "asset": "app.example.com",
+          "protocol": "https"
+        }
+      ],
+      "url": "https://app.example.com/login",
+      "expect": "match",
+      "matched_asset": "app.example.com"
+    },
+    {
+      "name": "bare_host_explicit_default_port",
+      "assets": [
+        {
+          "asset": "app.example.com",
+          "protocol": "https"
+        }
+      ],
+      "url": "https://app.example.com:443/",
+      "expect": "match",
+      "matched_asset": "app.example.com"
+    },
+    {
+      "name": "host_case_insensitive",
+      "assets": [
+        {
+          "asset": "App.Example.com",
+          "protocol": "https"
+        }
+      ],
+      "url": "https://APP.example.COM/x",
+      "expect": "match",
+      "matched_asset": "App.Example.com"
+    },
+    {
+      "name": "scheme_http_and_https_both_match",
+      "assets": [
+        {
+          "asset": "app.example.com",
+          "protocol": "https"
+        }
+      ],
+      "url": "http://app.example.com/",
+      "expect": "match",
+      "matched_asset": "app.example.com"
+    },
+    {
+      "name": "bare_host_any_port",
+      "assets": [
+        {
+          "asset": "app.example.com",
+          "protocol": "https"
+        }
+      ],
+      "url": "https://app.example.com:8443/",
+      "expect": "match",
+      "matched_asset": "app.example.com"
+    },
+    {
+      "name": "explicit_port_asset",
+      "assets": [
+        {
+          "asset": "https://app.example.com:8443",
+          "protocol": "https"
+        }
+      ],
+      "url": "https://app.example.com:8443/api",
+      "expect": "match",
+      "matched_asset": "https://app.example.com:8443"
+    },
+    {
+      "name": "subdomain_included",
+      "assets": [
+        {
+          "asset": "example.com",
+          "protocol": "https"
+        }
+      ],
+      "url": "https://api.example.com/",
+      "expect": "match",
+      "matched_asset": "example.com"
+    },
+    {
+      "name": "suffix_lookalike_rejected",
+      "assets": [
+        {
+          "asset": "example.com",
+          "protocol": "https"
+        }
+      ],
+      "url": "https://evilexample.com/",
+      "expect": "out_of_scope"
+    },
+    {
+      "name": "userinfo_does_not_spoof_host",
+      "assets": [
+        {
+          "asset": "app.example.com",
+          "protocol": "https"
+        }
+      ],
+      "url": "https://app.example.com@evil.test/",
+      "expect": "out_of_scope"
+    },
+    {
+      "name": "url_asset_scheme_wins_over_protocol",
+      "assets": [
+        {
+          "asset": "http://legacy.example.com",
+          "protocol": "https"
+        }
+      ],
+      "url": "http://legacy.example.com/",
+      "expect": "match",
+      "matched_asset": "http://legacy.example.com"
+    },
+    {
+      "name": "path_prefix_segment",
+      "assets": [
+        {
+          "asset": "https://app.example.com/api",
+          "protocol": "https"
+        }
+      ],
+      "url": "https://app.example.com/api/v1/users",
+      "expect": "match",
+      "matched_asset": "https://app.example.com/api"
+    },
+    {
+      "name": "path_prefix_exact",
+      "assets": [
+        {
+          "asset": "https://app.example.com/api/",
+          "protocol": "https"
+        }
+      ],
+      "url": "https://app.example.com/api",
+      "expect": "match",
+      "matched_asset": "https://app.example.com/api/"
+    },
+    {
+      "name": "path_prefix_not_partial_segment",
+      "assets": [
+        {
+          "asset": "https://app.example.com/api",
+          "protocol": "https"
+        }
+      ],
+      "url": "https://app.example.com/apiv2",
+      "expect": "out_of_scope"
+    },
+    {
+      "name": "wildcard_asset_matches_subdomain",
+      "assets": [
+        {
+          "asset": "*.example.com",
+          "protocol": "https"
+        }
+      ],
+      "url": "https://a.example.com/",
+      "expect": "match",
+      "matched_asset": "*.example.com"
+    },
+    {
+      "name": "grpc_asset_not_http",
+      "assets": [
+        {
+          "asset": "grpc.example.com",
+          "protocol": "grpc"
+        }
+      ],
+      "url": "https://grpc.example.com/",
+      "expect": "out_of_scope"
+    },
+    {
+      "name": "ip_asset",
+      "assets": [
+        {
+          "asset": "10.0.0.5",
+          "protocol": "http"
+        }
+      ],
+      "url": "http://10.0.0.5/status",
+      "expect": "match",
+      "matched_asset": "10.0.0.5"
+    },
+    {
+      "name": "trailing_dot_host",
+      "assets": [
+        {
+          "asset": "app.example.com",
+          "protocol": "https"
+        }
+      ],
+      "url": "https://app.example.com./",
+      "expect": "match",
+      "matched_asset": "app.example.com"
+    },
+    {
+      "name": "exclude_substring",
+      "assets": [
+        {
+          "asset": "app.example.com",
+          "protocol": "https"
+        }
+      ],
+      "exclude": [
+        "/logout"
+      ],
+      "url": "https://app.example.com/logout?x=1",
+      "expect": "excluded"
+    },
+    {
+      "name": "exclude_case_insensitive",
+      "assets": [
+        {
+          "asset": "app.example.com",
+          "protocol": "https"
+        }
+      ],
+      "exclude": [
+        "/Admin"
+      ],
+      "url": "https://app.example.com/ADMIN/users",
+      "expect": "excluded"
+    },
+    {
+      "name": "exclude_glob",
+      "assets": [
+        {
+          "asset": "app.example.com",
+          "protocol": "https"
+        }
+      ],
+      "exclude": [
+        "*.pdf"
+      ],
+      "url": "https://app.example.com/files/report.pdf",
+      "expect": "excluded"
+    },
+    {
+      "name": "exclude_not_matching",
+      "assets": [
+        {
+          "asset": "app.example.com",
+          "protocol": "https"
+        }
+      ],
+      "exclude": [
+        "/logout"
+      ],
+      "url": "https://app.example.com/login",
+      "expect": "match",
+      "matched_asset": "app.example.com"
+    },
+    {
+      "name": "invalid_scheme",
+      "assets": [
+        {
+          "asset": "app.example.com",
+          "protocol": "https"
+        }
+      ],
+      "url": "ftp://app.example.com/",
+      "expect": "invalid_url"
+    },
+    {
+      "name": "empty_scope",
+      "assets": [],
+      "url": "https://app.example.com/",
+      "expect": "out_of_scope"
+    },
+    {
+      "name": "dot_segment_cannot_escape_path_prefix",
+      "assets": [
+        {
+          "asset": "https://app.example.com/api",
+          "protocol": "https"
+        }
+      ],
+      "url": "https://app.example.com/api/../admin",
+      "expect": "out_of_scope"
+    },
+    {
+      "name": "encoded_dot_segment_cannot_escape",
+      "assets": [
+        {
+          "asset": "https://app.example.com/api",
+          "protocol": "https"
+        }
+      ],
+      "url": "https://app.example.com/api/%2e%2E/admin",
+      "expect": "out_of_scope"
+    },
+    {
+      "name": "dot_segment_inside_prefix_ok",
+      "assets": [
+        {
+          "asset": "https://app.example.com/api",
+          "protocol": "https"
+        }
+      ],
+      "url": "https://app.example.com/api/v1/../v2",
+      "expect": "match",
+      "matched_asset": "https://app.example.com/api"
+    },
+    {
+      "name": "encoded_slash_never_matches_path_asset",
+      "assets": [
+        {
+          "asset": "https://app.example.com/api",
+          "protocol": "https"
+        }
+      ],
+      "url": "https://app.example.com/api%2f..%2fadmin",
+      "expect": "out_of_scope"
+    },
+    {
+      "name": "backslash_never_matches_path_asset",
+      "assets": [
+        {
+          "asset": "https://app.example.com/api",
+          "protocol": "https"
+        }
+      ],
+      "url": "https://app.example.com/api\\..\\admin",
+      "expect": "out_of_scope"
+    },
+    {
+      "name": "encoded_slash_ok_for_host_asset",
+      "assets": [
+        {
+          "asset": "app.example.com",
+          "protocol": "https"
+        }
+      ],
+      "url": "https://app.example.com/a%2Fb",
+      "expect": "match",
+      "matched_asset": "app.example.com"
+    },
+    {
+      "name": "port_zero_is_invalid",
+      "assets": [
+        {
+          "asset": "app.example.com",
+          "protocol": "https"
+        }
+      ],
+      "url": "https://app.example.com:0/",
+      "expect": "invalid_url"
+    },
+    {
+      "name": "tab_inside_url_is_removed",
+      "assets": [
+        {
+          "asset": "app.example.com",
+          "protocol": "https"
+        }
+      ],
+      "url": "https://app.exa\tmple.com/x",
+      "expect": "match",
+      "matched_asset": "app.example.com"
+    },
+    {
+      "name": "ipv6_asset_with_port",
+      "assets": [
+        {
+          "asset": "http://[::1]:8080",
+          "protocol": "http"
+        }
+      ],
+      "url": "http://[::1]:8080/x",
+      "expect": "match",
+      "matched_asset": "http://[::1]:8080"
+    },
+    {
+      "name": "exclude_sees_decoded_path",
+      "assets": [
+        {
+          "asset": "app.example.com",
+          "protocol": "https"
+        }
+      ],
+      "exclude": [
+        "/admin"
+      ],
+      "url": "https://app.example.com/%61dmin/users",
+      "expect": "excluded"
+    },
+    {
+      "name": "exclude_sees_resolved_dot_segments",
+      "assets": [
+        {
+          "asset": "app.example.com",
+          "protocol": "https"
+        }
+      ],
+      "exclude": [
+        "*/private/*"
+      ],
+      "url": "https://app.example.com/x/../private/a",
+      "expect": "excluded"
+    },
+    {
+      "name": "exclude_glob_character_class",
+      "assets": [
+        {
+          "asset": "app.example.com",
+          "protocol": "https"
+        }
+      ],
+      "exclude": [
+        "*[0-9].pdf"
+      ],
+      "url": "https://app.example.com/r1.pdf",
+      "expect": "excluded"
+    },
+    {
+      "name": "exclude_glob_negated_class",
+      "assets": [
+        {
+          "asset": "app.example.com",
+          "protocol": "https"
+        }
+      ],
+      "exclude": [
+        "*/v[!0-9]/*"
+      ],
+      "url": "https://app.example.com/vx/a",
+      "expect": "excluded"
+    },
+    {
+      "name": "exclude_glob_question_mark",
+      "assets": [
+        {
+          "asset": "app.example.com",
+          "protocol": "https"
+        }
+      ],
+      "exclude": [
+        "*/file?.txt"
+      ],
+      "url": "https://app.example.com/file1.txt",
+      "expect": "excluded"
+    },
+    {
+      "name": "exclude_question_without_star_is_substring",
+      "assets": [
+        {
+          "asset": "app.example.com",
+          "protocol": "https"
+        }
+      ],
+      "exclude": [
+        "file?.txt"
+      ],
+      "url": "https://app.example.com/file1.txt",
+      "expect": "match",
+      "matched_asset": "app.example.com"
+    },
+    {
+      "name": "explicit_port_asset_matches_other_port",
+      "assets": [
+        {
+          "asset": "https://app.example.com:8443",
+          "protocol": "https"
+        }
+      ],
+      "url": "https://app.example.com:9443/",
+      "expect": "match",
+      "matched_asset": "https://app.example.com:8443"
+    },
+    {
+      "name": "explicit_port_asset_any_scheme",
+      "assets": [
+        {
+          "asset": "https://app.example.com:8443",
+          "protocol": "https"
+        }
+      ],
+      "url": "http://app.example.com:8443/",
+      "expect": "match",
+      "matched_asset": "https://app.example.com:8443"
+    },
+    {
+      "name": "url_asset_scheme_is_not_a_limit",
+      "assets": [
+        {
+          "asset": "http://legacy.example.com",
+          "protocol": "https"
+        }
+      ],
+      "url": "https://legacy.example.com/",
+      "expect": "match",
+      "matched_asset": "http://legacy.example.com"
+    },
+    {
+      "name": "deep_subdomain_included",
+      "assets": [
+        {
+          "asset": "app.example.com",
+          "protocol": "https"
+        }
+      ],
+      "url": "https://a.b.app.example.com/",
+      "expect": "match",
+      "matched_asset": "app.example.com"
+    },
+    {
+      "name": "subdomain_keeps_asset_path",
+      "assets": [
+        {
+          "asset": "https://app.example.com/api",
+          "protocol": "https"
+        }
+      ],
+      "url": "https://x.app.example.com/admin",
+      "expect": "out_of_scope"
+    },
+    {
+      "name": "subdomain_inside_asset_path",
+      "assets": [
+        {
+          "asset": "https://app.example.com/api",
+          "protocol": "https"
+        }
+      ],
+      "url": "https://x.app.example.com/api/v1",
+      "expect": "match",
+      "matched_asset": "https://app.example.com/api"
+    },
+    {
+      "name": "parent_domain_included",
+      "assets": [
+        {
+          "asset": "app.example.com",
+          "protocol": "https"
+        }
+      ],
+      "url": "https://example.com/",
+      "expect": "match",
+      "matched_asset": "app.example.com"
+    },
+    {
+      "name": "sibling_domain_included",
+      "assets": [
+        {
+          "asset": "app.example.com",
+          "protocol": "https"
+        }
+      ],
+      "url": "https://other.example.com/",
+      "expect": "match",
+      "matched_asset": "app.example.com"
+    },
+    {
+      "name": "suffix_inside_other_domain_rejected",
+      "assets": [
+        {
+          "asset": "app.example.com",
+          "protocol": "https"
+        }
+      ],
+      "url": "https://app.example.com.attacker.test/",
+      "expect": "out_of_scope"
+    },
+    {
+      "name": "hyphen_lookalike_rejected",
+      "assets": [
+        {
+          "asset": "example.com",
+          "protocol": "https"
+        }
+      ],
+      "url": "https://evil-example.com/",
+      "expect": "out_of_scope"
+    },
+    {
+      "name": "wildcard_excludes_apex",
+      "assets": [
+        {
+          "asset": "*.example.com",
+          "protocol": "https"
+        }
+      ],
+      "url": "https://example.com/",
+      "expect": "out_of_scope"
+    },
+    {
+      "name": "wildcard_in_middle_never_matches",
+      "assets": [
+        {
+          "asset": "a*.example.com",
+          "protocol": "https"
+        }
+      ],
+      "url": "https://a1.example.com/",
+      "expect": "out_of_scope"
+    },
+    {
+      "name": "most_specific_host_wins",
+      "assets": [
+        {
+          "asset": "example.com",
+          "protocol": "https"
+        },
+        {
+          "asset": "api.example.com",
+          "protocol": "https"
+        }
+      ],
+      "url": "https://api.example.com/x",
+      "expect": "match",
+      "matched_asset": "api.example.com"
+    },
+    {
+      "name": "ip_asset_exact_only",
+      "assets": [
+        {
+          "asset": "10.0.0.5",
+          "protocol": "http"
+        }
+      ],
+      "url": "http://1.10.0.0.5/",
+      "expect": "out_of_scope"
+    },
+    {
+      "name": "host_asset_beats_range",
+      "assets": [
+        {
+          "asset": "10.0.0.0/24",
+          "protocol": "",
+          "type": "infra"
+        },
+        {
+          "asset": "10.0.0.5",
+          "protocol": "http"
+        }
+      ],
+      "url": "http://10.0.0.5:8080/",
+      "expect": "match",
+      "matched_asset": "10.0.0.5"
+    },
+    {
+      "name": "cidr_match_any_port_and_scheme",
+      "assets": [
+        {
+          "asset": "10.0.0.0/24",
+          "protocol": "",
+          "type": "infra"
+        }
+      ],
+      "url": "https://10.0.0.77:8443/x",
+      "expect": "match",
+      "matched_asset": "10.0.0.0/24"
+    },
+    {
+      "name": "cidr_outside_range",
+      "assets": [
+        {
+          "asset": "10.0.0.0/24",
+          "protocol": "",
+          "type": "infra"
+        }
+      ],
+      "url": "http://10.0.1.1/",
+      "expect": "out_of_scope"
+    },
+    {
+      "name": "cidr_host_bits_ignored",
+      "assets": [
+        {
+          "asset": "10.0.0.77/30",
+          "protocol": "",
+          "type": "infra"
+        }
+      ],
+      "url": "http://10.0.0.76/",
+      "expect": "match",
+      "matched_asset": "10.0.0.77/30"
+    },
+    {
+      "name": "cidr_trailing_dot_target",
+      "assets": [
+        {
+          "asset": "10.0.0.0/24",
+          "protocol": "",
+          "type": "infra"
+        }
+      ],
+      "url": "http://10.0.0.5./",
+      "expect": "match",
+      "matched_asset": "10.0.0.0/24"
+    },
+    {
+      "name": "cidr_non_canonical_ip_rejected",
+      "assets": [
+        {
+          "asset": "10.0.0.0/24",
+          "protocol": "",
+          "type": "infra"
+        }
+      ],
+      "url": "http://010.0.0.5/",
+      "expect": "out_of_scope"
+    },
+    {
+      "name": "cidr_hostname_never_resolved",
+      "assets": [
+        {
+          "asset": "10.0.0.0/24",
+          "protocol": "",
+          "type": "infra"
+        }
+      ],
+      "url": "http://intranet.example/",
+      "expect": "out_of_scope"
+    },
+    {
+      "name": "cidr_slash16_allowed",
+      "assets": [
+        {
+          "asset": "172.16.0.0/16",
+          "protocol": "",
+          "type": "infra"
+        }
+      ],
+      "url": "http://172.16.200.1/",
+      "expect": "match",
+      "matched_asset": "172.16.0.0/16"
+    },
+    {
+      "name": "cidr_larger_than_slash16_refused",
+      "assets": [
+        {
+          "asset": "10.0.0.0/8",
+          "protocol": "",
+          "type": "infra"
+        }
+      ],
+      "url": "http://10.1.2.3/",
+      "expect": "out_of_scope"
+    },
+    {
+      "name": "cidr_zero_refused",
+      "assets": [
+        {
+          "asset": "0.0.0.0/0",
+          "protocol": "",
+          "type": "infra"
+        }
+      ],
+      "url": "http://8.8.8.8/",
+      "expect": "out_of_scope"
+    },
+    {
+      "name": "dash_range_match",
+      "assets": [
+        {
+          "asset": "192.168.1.10-192.168.1.20",
+          "protocol": "https",
+          "type": "web"
+        }
+      ],
+      "url": "http://192.168.1.15:3000/",
+      "expect": "match",
+      "matched_asset": "192.168.1.10-192.168.1.20"
+    },
+    {
+      "name": "dash_range_upper_bound",
+      "assets": [
+        {
+          "asset": "192.168.1.10-192.168.1.20",
+          "protocol": "https",
+          "type": "web"
+        }
+      ],
+      "url": "http://192.168.1.21/",
+      "expect": "out_of_scope"
+    },
+    {
+      "name": "dash_range_reversed_refused",
+      "assets": [
+        {
+          "asset": "192.168.1.20-192.168.1.10",
+          "protocol": "https",
+          "type": "web"
+        }
+      ],
+      "url": "http://192.168.1.15/",
+      "expect": "out_of_scope"
+    },
+    {
+      "name": "infra_host_with_empty_protocol",
+      "assets": [
+        {
+          "asset": "server.example.com",
+          "protocol": "",
+          "type": "infra"
+        }
+      ],
+      "url": "http://server.example.com:8080/",
+      "expect": "match",
+      "matched_asset": "server.example.com"
+    },
+    {
+      "name": "code_asset_never_matches",
+      "assets": [
+        {
+          "asset": "github.com/acme/app",
+          "protocol": "",
+          "type": "code"
+        }
+      ],
+      "url": "https://github.com/acme/app",
+      "expect": "out_of_scope"
+    },
+    {
+      "name": "skills_asset_never_matches",
+      "assets": [
+        {
+          "asset": "github.com",
+          "protocol": "",
+          "type": "skills"
+        }
+      ],
+      "url": "https://github.com/",
+      "expect": "out_of_scope"
+    },
+    {
+      "name": "attackit_sibling",
+      "assets": [
+        {
+          "asset": "a.attackit.co.il:80",
+          "protocol": "http"
+        }
+      ],
+      "url": "https://b.attackit.co.il/",
+      "expect": "match",
+      "matched_asset": "a.attackit.co.il:80"
+    },
+    {
+      "name": "attackit_child_of_asset",
+      "assets": [
+        {
+          "asset": "a.attackit.co.il:80",
+          "protocol": "http"
+        }
+      ],
+      "url": "https://z.a.attackit.co.il/",
+      "expect": "match",
+      "matched_asset": "a.attackit.co.il:80"
+    },
+    {
+      "name": "attackit_other_port",
+      "assets": [
+        {
+          "asset": "a.attackit.co.il:80",
+          "protocol": "http"
+        }
+      ],
+      "url": "http://a.attackit.co.il:8081/",
+      "expect": "match",
+      "matched_asset": "a.attackit.co.il:80"
+    },
+    {
+      "name": "attackit_apex_wss",
+      "assets": [
+        {
+          "asset": "a.attackit.co.il:80",
+          "protocol": "http"
+        }
+      ],
+      "url": "wss://attackit.co.il/",
+      "expect": "match",
+      "matched_asset": "a.attackit.co.il:80"
+    },
+    {
+      "name": "attackit_apex_https",
+      "assets": [
+        {
+          "asset": "a.attackit.co.il:80",
+          "protocol": "http"
+        }
+      ],
+      "url": "https://attackit.co.il/",
+      "expect": "match",
+      "matched_asset": "a.attackit.co.il:80"
+    },
+    {
+      "name": "attackit_lookalike_rejected",
+      "assets": [
+        {
+          "asset": "a.attackit.co.il:80",
+          "protocol": "http"
+        }
+      ],
+      "url": "https://attackit.co.il.evil.test/",
+      "expect": "out_of_scope"
+    },
+    {
+      "name": "attackit_other_site_rejected",
+      "assets": [
+        {
+          "asset": "a.attackit.co.il:80",
+          "protocol": "http"
+        }
+      ],
+      "url": "https://evil-attackit.co.il/",
+      "expect": "out_of_scope"
+    },
+    {
+      "name": "public_suffix_not_widened_to_tld",
+      "assets": [
+        {
+          "asset": "a.attackit.co.il:80",
+          "protocol": "http"
+        }
+      ],
+      "url": "https://other.co.il/",
+      "expect": "out_of_scope"
+    },
+    {
+      "name": "co_il_suffix_does_not_cover_other_registrable_domains",
+      "assets": [
+        {
+          "asset": "a.attackit.co.il:80",
+          "protocol": "http"
+        }
+      ],
+      "url": "https://victim.co.il/",
+      "expect": "out_of_scope"
+    }
+  ],
+  "redact_message": [
+    {
+      "name": "folded_authorization_continuation_removed",
+      "input": "GET / HTTP/1.1\r\nHost: a\r\nAuthorization: Bearer\r\n\tSECRET\r\nAccept: */*\r\n\r\n",
+      "expect": "GET / HTTP/1.1\r\nHost: a\r\nAccept: */*\r\n\r\n"
+    },
+    {
+      "name": "any_folded_line_removed",
+      "input": "GET / HTTP/1.1\r\nHost: a\r\nX-Note: one\r\n two\r\n\r\nb",
+      "expect": "GET / HTTP/1.1\r\nHost: a\r\nX-Note: one\r\n\r\nb"
+    },
+    {
+      "name": "sensitive_name_pattern",
+      "input": "GET / HTTP/1.1\r\nHost: a\r\nX-Session-Token: S\r\nX-CSRFToken: S\r\nX-Refresh-Token: S\r\nCookie2: S\r\nX-Amz-Credential: S\r\nX-Session-Id: S\r\nX-Client-Secret: S\r\nX-Request-Id: keep\r\n\r\n",
+      "expect": "GET / HTTP/1.1\r\nHost: a\r\nX-Request-Id: keep\r\n\r\n"
+    },
+    {
+      "name": "request_line_query_secrets",
+      "input": "GET /cb?code=1&access_token=SECRET&x=2 HTTP/1.1\r\nHost: a\r\n\r\nbody",
+      "expect": "GET /cb?code=1&access_token=REDACTED&x=2 HTTP/1.1\r\nHost: a\r\n\r\nbody"
+    },
+    {
+      "name": "status_line_untouched",
+      "input": "HTTP/1.1 200 OK?token=x\r\nSet-Cookie: s=1\r\n\r\nok",
+      "expect": "HTTP/1.1 200 OK?token=x\r\n\r\nok"
+    },
+    {
+      "name": "earliest_blank_line_wins",
+      "input": "GET / HTTP/1.1\nHost: a\n\nbody\r\n\r\nmore",
+      "expect": "GET / HTTP/1.1\r\nHost: a\r\n\r\nbody\r\n\r\nmore"
+    },
+    {
+      "name": "no_blank_line",
+      "input": "GET / HTTP/1.1\r\nHost: a",
+      "expect": "GET / HTTP/1.1\r\nHost: a\r\n\r\n"
+    },
+    {
+      "name": "smuggled_bare_lf_blank_line_response",
+      "input": "HTTP/1.1 200 OK\r\nContent-Type: t\n\nSet-Cookie: s=SECRET\r\n\r\nok",
+      "expect": "HTTP/1.1 200 OK\r\nContent-Type: t\r\n\r\n\r\nok"
+    },
+    {
+      "name": "smuggled_bare_lf_blank_line_request",
+      "input": "GET / HTTP/1.1\r\nHost: a\n\nAuthorization: Bearer SECRET\r\n\r\nbody",
+      "expect": "GET / HTTP/1.1\r\nHost: a\r\n\r\n\r\nbody"
+    },
+    {
+      "name": "referer_query_secret",
+      "input": "GET / HTTP/1.1\r\nHost: a\r\nReferer: https://a.example.com/cb?access_token=S&x=1\r\n\r\n",
+      "expect": "GET / HTTP/1.1\r\nHost: a\r\nReferer: https://a.example.com/cb?access_token=REDACTED&x=1\r\n\r\n"
+    },
+    {
+      "name": "location_userinfo_and_query",
+      "input": "HTTP/1.1 302 Found\r\nLocation: https://u:pw@a.example.com/x?code=1&api_key=K\r\n\r\n",
+      "expect": "HTTP/1.1 302 Found\r\nLocation: https://REDACTED@a.example.com/x?code=1&api_key=REDACTED\r\n\r\n"
+    },
+    {
+      "name": "relative_location_untouched",
+      "input": "HTTP/1.1 302 Found\r\nLocation: /next?a=1\r\n\r\n",
+      "expect": "HTTP/1.1 302 Found\r\nLocation: /next?a=1\r\n\r\n"
+    },
+    {
+      "name": "bare_cr_headers_are_redacted",
+      "input": "GET / HTTP/1.1\rHost: a\rCookie: session=SECRET\rAuthorization: Bearer SECRET\r\rbody",
+      "expect": "GET / HTTP/1.1\r\nHost: a\r\n\r\nbody"
+    },
+    {
+      "name": "embedded_cr_cannot_hide_cookie",
+      "input": "GET / HTTP/1.1\r\nHost: a\r\nX-Foo: bar\rCookie: SECRET\r\n\r\n",
+      "expect": "GET / HTTP/1.1\r\nHost: a\r\nX-Foo: bar\r\n\r\n"
+    }
+  ],
+  "redact_query": [
+    {
+      "input": "https://a.example.com/x?token=abc&b=1",
+      "expect": "https://a.example.com/x?token=REDACTED&b=1"
+    },
+    {
+      "input": "https://a.example.com/x?api_key=1&API-KEY=2&apikey=3&sessionid=4&password=&page=2#frag?token=x",
+      "expect": "https://a.example.com/x?api_key=REDACTED&API-KEY=REDACTED&apikey=REDACTED&sessionid=REDACTED&password=&page=2#frag?token=x"
+    },
+    {
+      "input": "https://a.example.com/x?X-Amz-Signature=abc&X-Amz-Credential=c&X-Amz-Date=1",
+      "expect": "https://a.example.com/x?X-Amz-Signature=REDACTED&X-Amz-Credential=REDACTED&X-Amz-Date=1"
+    },
+    {
+      "input": "https://a.example.com/x?access%5Ftoken=abc",
+      "expect": "https://a.example.com/x?access%5Ftoken=REDACTED"
+    },
+    {
+      "input": "https://a.example.com/x?tokenizer=1&mytoken=2&token",
+      "expect": "https://a.example.com/x?tokenizer=1&mytoken=REDACTED&token"
+    },
+    {
+      "input": "https://a.example.com/x",
+      "expect": "https://a.example.com/x"
+    },
+    {
+      "input": "https://alice:secret@app.example.com/x?token=abc",
+      "expect": "https://REDACTED@app.example.com/x?token=REDACTED"
+    },
+    {
+      "input": "https://app.example.com@evil.test/",
+      "expect": "https://REDACTED@evil.test/"
+    },
+    {
+      "input": "https://a.example.com/p@q",
+      "expect": "https://a.example.com/p@q"
+    },
+    {
+      "input": "/path?x=a@b&token=t",
+      "expect": "/path?x=a@b&token=REDACTED"
+    },
+    {
+      "input": "http://user@host:8080/?password=p",
+      "expect": "http://REDACTED@host:8080/?password=REDACTED"
+    }
+  ],
+  "redact_payload": [
+    {
+      "input": "{\"op\":\"sub\",\"token\":\"abc123\",\"room\":1}",
+      "expect": "{\"op\":\"sub\",\"token\":\"REDACTED\",\"room\":1}"
+    },
+    {
+      "input": "{\"auth\": {\"access_token\": \"AAA\", \"refresh_token\": 12345}, \"ok\": true}",
+      "expect": "{\"auth\": {\"access_token\": \"REDACTED\", \"refresh_token\": \"REDACTED\"}, \"ok\": true}"
+    },
+    {
+      "input": "{\"password\":\"p\\\"w\",\"user\":\"bob\"}",
+      "expect": "{\"password\":\"REDACTED\",\"user\":\"bob\"}"
+    },
+    {
+      "input": "Authorization: Bearer abcdefghijklmnop",
+      "expect": "Authorization: Bearer REDACTED"
+    },
+    {
+      "input": "sessionid=abc&room=5&api_key=K1",
+      "expect": "sessionid=REDACTED&room=5&api_key=REDACTED"
+    },
+    {
+      "input": "{\"msg\":\"hello\",\"count\":3}",
+      "expect": "{\"msg\":\"hello\",\"count\":3}"
+    },
+    {
+      "input": "{\"session\": {\"id\": 1}, \"secret\": null}",
+      "expect": "{\"session\": {\"id\": 1}, \"secret\": \"REDACTED\"}"
+    },
+    {
+      "input": "basic dXNlcjpwYXNzd29yZA== and bearer short",
+      "expect": "basic REDACTED and bearer short"
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+FAZE Burp Suite Extension
+Copyright (c) 2026 FAZE Security. All rights reserved.
+
+This product bundles Gson (https://github.com/google/gson),
+Copyright 2008 Google Inc., licensed under the Apache License, Version 2.0.
+See LICENSE-THIRD-PARTY.md.
+
+This product also bundles the Public Suffix List (https://publicsuffix.org/),
+licensed under the Mozilla Public License, Version 2.0.
+
+The Burp Suite Montoya API is provided by PortSwigger Ltd. at runtime and is
+not redistributed in this JAR.

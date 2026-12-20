@@ -1,0 +1,18 @@
+{
+  "Error": 0,
+  "Function": "BurpGetSession",
+  "Data": {
+    "art": {"uuid": "3f2b8c1e-9d4a-4b7e-8f21-6a0c5d9e1b37", "name": "Synthetic ART"},
+    "role": "editor",
+    "can_ingest": true,
+    "scope_version": "0d5f1c1d2b0e7a4c9f63b8e2a1d4c7f0e9b8a7c6d5e4f3a2b1c0d9e8f7a6b5c4",
+    "unchanged": false,
+    "limits": {"max_records": 100, "max_batch_bytes": 1048576, "max_record_b64": 262144},
+    "assets": [
+      {"asset_id": 101, "asset": "app.example.com", "protocol": "https", "type": "web"},
+      {"asset_id": 102, "asset": "https://api.example.com/v1", "protocol": "https", "type": "api"},
+      {"asset_id": 103, "asset": "*.example.com", "protocol": "https", "type": "web"}
+    ],
+    "exclude": ["/logout"]
+  }
+}
