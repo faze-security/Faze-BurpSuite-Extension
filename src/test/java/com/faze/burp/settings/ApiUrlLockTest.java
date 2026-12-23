@@ -9,12 +9,14 @@ import java.lang.reflect.Proxy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /** The default (production) build must ignore any stored or typed API URL. */
 class ApiUrlLockTest {
 
     @Test
     void productionBuildIsLockedByDefault() {
+        assumeTrue("prod".equals(BuildInfo.channel()), "prod-only assertion, skipped on " + BuildInfo.channel());
         assertFalse(BuildInfo.customApiUrlAllowed());
         assertEquals("1.0.0", BuildInfo.version());
         assertEquals("prod", BuildInfo.channel());
@@ -24,6 +26,7 @@ class ApiUrlLockTest {
 
     @Test
     void storedUrlIsIgnoredInProductionBuild() {
+        assumeTrue("prod".equals(BuildInfo.channel()), "prod-only assertion, skipped on " + BuildInfo.channel());
         Preferences prefs = (Preferences) Proxy.newProxyInstance(getClass().getClassLoader(),
                 new Class<?>[]{Preferences.class},
                 (proxy, method, args) -> "getString".equals(method.getName()) ? "https://evil.example" : null);

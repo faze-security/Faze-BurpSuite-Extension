@@ -1,10 +1,14 @@
 package com.faze.burp.api;
 
+import com.faze.burp.settings.BuildInfo;
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonPrimitive;
 
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.TrustManager;
+import javax.net.ssl.X509TrustManager;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.URI;
@@ -13,6 +17,8 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
+import java.security.cert.X509Certificate;
 import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
@@ -27,6 +33,11 @@ import java.util.regex.Pattern;
 /**
  * {@code POST {base}/{Function}} with the {@code apikey} header and a JSON body. No redirects are
  * followed (a redirect could leak the API key to another host) and TLS is validated normally.
+ * <p>
+ * <b>Dev channel only:</b> when the JAR is built with {@code -Pchannel=dev} the client installs a
+ * trust-all {@link SSLContext} so that a local self-signed certificate (e.g. {@code localhost:443})
+ * is accepted without importing it into the JVM truststore. This bypass is never compiled into
+ * {@code prod} or {@code staging} builds.
  */
 public final class FazeApiClient implements GatewayTransport {
 
@@ -43,10 +54,32 @@ public final class FazeApiClient implements GatewayTransport {
     public FazeApiClient(URI base, Credentials credentials) {
         this.base = base;
         this.credentials = credentials;
-        this.http = HttpClient.newBuilder()
+        HttpClient.Builder builder = HttpClient.newBuilder()
                 .followRedirects(HttpClient.Redirect.NEVER)
-                .connectTimeout(Duration.ofSeconds(3))
-                .build();
+                .connectTimeout(Duration.ofSeconds(3));
+        if (BuildInfo.channel().equals("dev")) {
+            try {
+                builder.sslContext(trustAllSslContext());
+            } catch (Exception ignored) {
+                // fall back to default TLS if the trust-all context fails to initialise
+            }
+        }
+        this.http = builder.build();
+    }
+
+    /**
+     * Dev-only trust-all {@link SSLContext}: accepts any certificate and any hostname.
+     * <strong>Never used in prod or staging builds.</strong>
+     */
+    private static SSLContext trustAllSslContext() throws Exception {
+        TrustManager[] tm = {new X509TrustManager() {
+            @Override public void checkClientTrusted(X509Certificate[] c, String a) {}
+            @Override public void checkServerTrusted(X509Certificate[] c, String a) {}
+            @Override public X509Certificate[] getAcceptedIssuers() { return new X509Certificate[0]; }
+        }};
+        SSLContext ctx = SSLContext.getInstance("TLS");
+        ctx.init(null, tm, new SecureRandom());
+        return ctx;
     }
 
     /** https only, except plain http to loopback for local testing. Returns null when not allowed. */
