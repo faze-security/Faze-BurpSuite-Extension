@@ -5,10 +5,26 @@ plugins {
 }
 
 group = "com.faze.burp"
-version = rootProject.file("VERSION").readText().trim().also {
-    require(it.matches(Regex("""(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})"""))) {
-        "VERSION must be major.minor.patch"
-    }
+/** Version of the contract between the installed loader and later FAZE versions, see CoreRunner and UpdateHost. */
+val loader = 1
+
+// The git tag is the version. The release workflow passes it as -PreleaseVersion=1.0.3 or 1.0.3-dev.1; only such a
+// JAR updates itself. A local build is named after the last tag.
+val releaseVersion = (project.findProperty("releaseVersion") as String?)?.trim()
+val number = "(0|[1-9][0-9]{0,5})"
+val versionFormat = Regex("""($number\.$number\.$number)(-(dev|staging)\.[1-9][0-9]{0,5})?""")
+val lastTag = runCatching {
+    providers.exec {
+        commandLine("git", "describe", "--tags", "--abbrev=0", "--match", "v[0-9]*")
+        isIgnoreExitValue = true
+    }.standardOutput.asText.get().trim().removePrefix("v")
+}.getOrDefault("")
+
+version = if (releaseVersion != null) {
+    require(versionFormat.matches(releaseVersion)) { "releaseVersion must be 1.0.3, 1.0.3-dev.1 or 1.0.3-staging.1" }
+    releaseVersion
+} else {
+    versionFormat.matchEntire(lastTag)?.groupValues?.get(1) ?: "0.0.0"
 }
 
 java {
@@ -40,46 +56,43 @@ tasks.withType<JavaCompile>().configureEach {
 tasks.test {
     useJUnitPlatform()
     systemProperty("contracts.dir", rootProject.file("contracts").absolutePath)
+    // The loader tests start this JAR the way an installed loader starts a downloaded version.
+    dependsOn(tasks.jar)
+    systemProperty("extension.jar", tasks.jar.get().archiveFile.get().asFile.absolutePath)
+    // A release build looks for updates in the home folder; tests must not use the real one.
+    systemProperty("user.home", temporaryDir.absolutePath)
     testLogging {
         events("failed")
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
     }
 }
 
-// Production (default) checks VERSION on master and locks the API URL.
-// `-Pchannel=staging` checks the staging branch and stays locked to the official API.
-// `-Pchannel=dev` or `-PcustomApiUrl=true` builds the local-test JAR and checks the dev branch.
+// Production (default) and `-Pchannel=staging` lock the API URL. `-Pchannel=dev` or `-PcustomApiUrl=true` builds
+// the local-test JAR with an editable URL. A release takes its channel from its version.
 val requestedChannel = (project.findProperty("channel") as String?)?.trim()?.lowercase()
-val customApiUrl = requestedChannel == "dev"
-        || (requestedChannel == null && (project.findProperty("customApiUrl") as String?) == "true")
 val channel = when {
-    customApiUrl -> "dev"
-    requestedChannel == "staging" -> "staging"
-    requestedChannel == null || requestedChannel == "prod" -> "prod"
-    else -> error("channel must be prod, staging, or dev")
+    releaseVersion != null -> versionFormat.matchEntire(releaseVersion)!!.groupValues.last().ifEmpty { "prod" }.also {
+        require(requestedChannel == null || requestedChannel == it) { "releaseVersion $releaseVersion is channel $it" }
+    }
+    requestedChannel != null -> requestedChannel
+    (project.findProperty("customApiUrl") as String?) == "true" -> "dev"
+    else -> "prod"
 }
-val updateBranch = when (channel) {
-    "dev" -> "dev"
-    "staging" -> "staging"
-    else -> "master"
-}
-val jarSuffix = when (channel) {
-    "dev" -> "-dev"
-    "staging" -> "-staging"
-    else -> ""
-}
+require(channel in listOf("prod", "staging", "dev")) { "channel must be prod, staging, or dev" }
+val customApiUrl = channel == "dev"
+val jarSuffix = if (releaseVersion != null || channel == "prod") "" else "-$channel"
 
 tasks.processResources {
-    inputs.property("customApiUrl", customApiUrl)
-    inputs.property("channel", channel)
-    inputs.property("updateBranch", updateBranch)
+    val values = mapOf(
+        "customApiUrl" to customApiUrl.toString(),
+        "version" to project.version.toString(),
+        "channel" to channel,
+        "release" to (releaseVersion != null).toString(),
+        "loader" to loader.toString(),
+    )
+    inputs.properties(values)
     filesMatching("faze-build.properties") {
-        expand(
-            "customApiUrl" to customApiUrl.toString(),
-            "version" to project.version.toString(),
-            "channel" to channel,
-            "updateBranch" to updateBranch,
-        )
+        expand(values)
     }
 }
 

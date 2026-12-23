@@ -1,154 +1,159 @@
 package com.faze.burp.update;
 
-import com.faze.burp.settings.BuildInfo;
-
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.concurrent.ExecutorService;
+import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 /**
- * Background update check. The loaded JAR asks GitHub at startup and after each login. A download starts
- * only when the user asks, and the production JAR is saved beside the current file.
+ * Finds, downloads and verifies newer versions in the background: at startup, after each login and every few
+ * hours. The downloaded version is started by the loader when Burp next opens, or when the user asks.
  */
-public final class UpdateChecker {
+public final class UpdateChecker implements Updates {
 
-    public enum State { OFF, CHECKING, CURRENT, NONE, AVAILABLE, DOWNLOADING, SAVED, FAILED }
+    private static final long INTERVAL_HOURS = 6;
 
-    public record View(State state, String message, ReleaseOffer offer, Path saved) {
-    }
-
-    private final String extensionFile;
+    private final ExtensionVersion current;
+    private final UpdateHost host;
+    private final UpdateStore store;
     private final UpdateClient client;
-    private final ExecutorService worker;
     private final Consumer<View> listener;
-    private volatile ReleaseOffer offer;
+    private final ScheduledExecutorService worker;
+    private volatile ExtensionVersion ready;
     private volatile boolean stopped;
 
-    public UpdateChecker(String extensionFile, Consumer<View> listener) {
-        this(extensionFile, new UpdateClient(), listener);
+    /** @param host empty for a local build, which never updates itself */
+    public static Updates create(String current, String channel, Optional<UpdateHost> host, Consumer<View> listener) {
+        if (host.isEmpty()) {
+            return new Off("Local build. Automatic updates are off.", listener);
+        }
+        return new UpdateChecker(ExtensionVersion.parse(current).orElseThrow(), host.get(),
+                new UpdateStore(host.get().directory(), channel), new UpdateClient(channel), listener);
     }
 
-    UpdateChecker(String extensionFile, UpdateClient client, Consumer<View> listener) {
-        this.extensionFile = extensionFile;
+    UpdateChecker(ExtensionVersion current, UpdateHost host, UpdateStore store, UpdateClient client,
+                  Consumer<View> listener) {
+        this.current = current;
+        this.host = host;
+        this.store = store;
         this.client = client;
         this.listener = listener;
-        this.worker = Executors.newSingleThreadExecutor(r -> {
+        this.worker = Executors.newSingleThreadScheduledExecutor(r -> {
             Thread t = new Thread(r, "faze-update");
             t.setDaemon(true);
             return t;
         });
     }
 
+    @Override
     public void start() {
-        if (extensionFile == null || extensionFile.isBlank()) {
-            publish(new View(State.OFF, "Version " + BuildInfo.version() + ".", null, null));
-            return;
-        }
-        checkNow();
+        worker.scheduleWithFixedDelay(this::check, 0, INTERVAL_HOURS, TimeUnit.HOURS);
     }
 
+    @Override
     public void checkNow() {
-        if (stopped) {
-            return;
+        try {
+            worker.execute(this::check);
+        } catch (RejectedExecutionException ignored) {
+            // unload already stopped the checker
         }
-        publish(new View(State.CHECKING, "Checking GitHub for a newer version…", null, null));
-        submit(() -> {
-            try {
-                UpdateClient.CheckResult result = client.check();
-                if (stopped) {
-                    return;
-                }
-                switch (result.kind()) {
-                    case NO_RELEASE -> {
-                        offer = null;
-                        publish(new View(State.NONE,
-                                "No published version was found.", null, null));
-                    }
-                    case UP_TO_DATE -> {
-                        offer = null;
-                        publish(new View(State.CURRENT,
-                                "Version " + BuildInfo.version() + " is the newest version.",
-                                null, null));
-                    }
-                    case AVAILABLE -> {
-                        offer = result.offer();
-                        String message = offer == null
-                                ? "Version " + result.remote() + " is on " + BuildInfo.updateBranch()
-                                + ". No release download is published for this channel."
-                                : "Version " + offer.version() + " is available.";
-                        publish(new View(State.AVAILABLE, message, offer, null));
-                    }
-                }
-            } catch (UpdateClient.UpdateException e) {
-                if (!stopped) {
-                    publish(new View(State.FAILED, e.getMessage(), offer, null));
-                }
-            }
-        });
     }
 
-    public void download() {
-        ReleaseOffer current = offer;
-        if (current == null || stopped) {
-            return;
-        }
-        publish(new View(State.DOWNLOADING, "Downloading version " + current.version() + "…", current, null));
-        submit(() -> {
-            try {
-                Path saved = client.download(current, directory(), runningJar());
-                if (!stopped) {
-                    publish(new View(State.SAVED,
-                            "Saved " + saved.getFileName() + ". Load that JAR in Extensions. The running extension was not replaced.",
-                            current, saved));
-                }
-            } catch (UpdateClient.UpdateException e) {
-                if (!stopped) {
-                    publish(new View(State.FAILED, e.getMessage(), current, null));
-                }
-            }
-        });
+    @Override
+    public void restart() {
+        host.restart().run();
     }
 
+    @Override
     public void stop() {
         stopped = true;
         worker.shutdownNow();
         client.close();
     }
 
-    Path directory() {
-        Path running = runningJar();
-        if (running != null) {
-            Path parent = running.getParent();
-            if (parent != null && Files.isDirectory(parent) && Files.isWritable(parent)) {
-                return parent;
-            }
-        }
-        Path downloads = Path.of(System.getProperty("user.home", "."), "Downloads");
-        if (Files.isDirectory(downloads) && Files.isWritable(downloads)) {
-            return downloads;
-        }
-        return Path.of(System.getProperty("java.io.tmpdir", "."));
-    }
-
-    private Path runningJar() {
-        if (extensionFile == null || extensionFile.isBlank()) {
-            return null;
-        }
-        return Path.of(extensionFile).toAbsolutePath().normalize();
-    }
-
-    private void submit(Runnable task) {
+    /** Must not throw: that would cancel the periodic check. */
+    void check() {
         try {
-            worker.execute(task);
-        } catch (RejectedExecutionException ignored) {
-            // unload already stopped the checker
+            publish(State.CHECKING, "Checking for a newer version\u2026");
+            ready = stored();
+            ReleaseOffer offer = client.newest();
+            if (offer == null || offer.version().compareTo(ready != null ? ready : current) <= 0) {
+                done();
+            } else if (store.blocked().contains(offer.version().toString())) {
+                if (ready != null) {
+                    done();
+                } else {
+                    publish(State.BLOCKED, "Version " + offer.version() + " could not start here, so FAZE stays on "
+                            + current + ".");
+                }
+            } else {
+                publish(State.DOWNLOADING, "Downloading version " + offer.version() + "\u2026");
+                SignedRelease release = client.download(offer, store, host.loader());
+                if (release.loader() > host.loader()) {
+                    publish(new View(State.MANUAL, "Version " + release.version() + " must be installed by hand once.",
+                            release.version()));
+                } else {
+                    ready = release.version();
+                    done();
+                }
+            }
+        } catch (UpdateClient.UpdateException e) {
+            if (ready != null) {
+                done();
+            } else {
+                publish(State.FAILED, e.getMessage());
+            }
+        } catch (RuntimeException e) {
+            publish(State.FAILED, "The update check failed.");
         }
+    }
+
+    private void done() {
+        if (ready != null) {
+            publish(State.READY, "Version " + ready + " is ready. It starts when Burp next opens.");
+        } else {
+            publish(State.CURRENT, "FAZE is up to date.");
+        }
+    }
+
+    /** A version downloaded earlier, by this or another Burp window, that is still intact. */
+    private ExtensionVersion stored() {
+        List<SignedRelease> newer = store.newerThan(current, host.loader());
+        return newer.isEmpty() || store.jar(newer.get(0)).isEmpty() ? null : newer.get(0).version();
+    }
+
+    private void publish(State state, String message) {
+        publish(new View(state, message, ready));
     }
 
     private void publish(View view) {
-        listener.accept(view);
+        if (!stopped) {
+            listener.accept(view);
+        }
+    }
+
+    private record Off(String message, Consumer<View> listener) implements Updates {
+        @Override
+        public void start() {
+            listener.accept(new View(State.OFF, message, null));
+        }
+
+        @Override
+        public void checkNow() {
+            start();
+        }
+
+        @Override
+        public void restart() {
+            // nothing to switch to
+        }
+
+        @Override
+        public void stop() {
+            // nothing runs
+        }
     }
 }

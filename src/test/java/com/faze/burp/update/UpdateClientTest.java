@@ -12,64 +12,52 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.concurrent.atomic.AtomicReference;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+/** The whole check against a local stand-in for GitHub: find, download, verify, store, and what the tab is told. */
 class UpdateClientTest {
 
-    HttpServer server;
-    int port;
-    final AtomicReference<String> seenKey = new AtomicReference<>();
-    volatile int latestStatus = 200;
-    volatile String latestBody = "";
-    volatile int versionStatus = 200;
-    volatile String versionBody = "";
-    volatile byte[] jar = jarBytes();
-    volatile String shaLine;
-    volatile String redirectTo;
+    private static final byte[] JAR = "PK jar".getBytes(StandardCharsets.US_ASCII);
 
     @TempDir
     Path dir;
+    private HttpServer server;
+    private volatile int status = 200;
+    private volatile String releases = "";
+    private volatile String redirect;
+    private final Map<String, byte[]> files = new ConcurrentHashMap<>();
+    private final List<String> requested = new CopyOnWriteArrayList<>();
+    private final List<Updates.View> views = new ArrayList<>();
+    private UpdateStore store;
 
     @BeforeEach
     void start() throws IOException {
-        shaLine = UpdateClient.sha256(jar) + "  faze-burp-extension-999.0.0.jar\n";
+        store = new UpdateStore(dir, "prod", TestRelease.KEY.getPublic());
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        port = server.getAddress().getPort();
-        latestBody = releaseJson("999.0.0", jar.length);
-        versionBody = versionJson("999.0.0");
         server.createContext("/", ex -> {
-            seenKey.set(ex.getRequestHeaders().getFirst("apikey"));
             String path = ex.getRequestURI().getPath();
-            if (redirectTo != null && path.endsWith(".jar")) {
-                ex.getResponseHeaders().add("Location", redirectTo);
-                ex.sendResponseHeaders(302, -1);
-                ex.close();
-                return;
+            requested.add(path);
+            byte[] body = path.equals("/releases") ? releases.getBytes(StandardCharsets.UTF_8) : files.get(path);
+            int code = path.equals("/releases") ? status : body == null ? 404 : 200;
+            if (redirect != null && path.endsWith(".jar")) {
+                ex.getResponseHeaders().add("Location", redirect);
+                code = 302;
+                body = null;
             }
-            byte[] out;
-            int status = 200;
-            if (path.equals(UpdateHosts.VERSION_PATH)) {
-                status = versionStatus;
-                out = versionBody.getBytes(StandardCharsets.UTF_8);
-            } else if (path.equals(UpdateHosts.LATEST_PATH)) {
-                status = latestStatus;
-                out = latestBody.getBytes(StandardCharsets.UTF_8);
-            } else if (path.endsWith(".sha256")) {
-                out = shaLine.getBytes(StandardCharsets.UTF_8);
-            } else if (path.endsWith(".jar")) {
-                out = jar;
-            } else {
-                status = 404;
-                out = new byte[0];
-            }
-            ex.sendResponseHeaders(status, out.length == 0 ? -1 : out.length);
-            if (out.length > 0) {
-                ex.getResponseBody().write(out);
+            ex.sendResponseHeaders(code, body == null || body.length == 0 ? -1 : body.length);
+            if (body != null && body.length > 0) {
+                ex.getResponseBody().write(body);
             }
             ex.close();
         });
@@ -81,138 +69,172 @@ class UpdateClientTest {
         server.stop(0);
     }
 
-    @Test
-    void newerReleaseIsOfferedAndOlderReleaseIsNot() throws Exception {
-        UpdateClient client = client();
-        UpdateClient.CheckResult newer = client.check();
-        assertEquals(UpdateClient.Kind.AVAILABLE, newer.kind());
-        assertEquals("999.0.0", newer.offer().version().toString());
-        assertEquals(null, seenKey.get());
+    private String base() {
+        return "http://127.0.0.1:" + server.getAddress().getPort();
+    }
 
-        versionBody = versionJson("1.0.0");
-        latestBody = releaseJson("1.0.0", jar.length);
-        assertEquals(UpdateClient.Kind.UP_TO_DATE, client.check().kind());
-        client.close();
+    private String publish(String version, byte[] manifest) {
+        String jar = "faze-burp-extension-" + version + ".jar";
+        files.put("/" + jar, JAR);
+        String assets = asset(jar);
+        if (manifest != null) {
+            files.put("/" + jar + ".update", manifest);
+            assets += "," + asset(jar + ".update");
+        }
+        return "{\"tag_name\":\"v" + version + "\",\"draft\":false,\"assets\":[" + assets + "]}";
+    }
+
+    private String publish(String version) {
+        return publish(version, TestRelease.manifest(version, 1, JAR, TestRelease.KEY.getPrivate()));
+    }
+
+    private String asset(String name) {
+        return "{\"name\":\"" + name + "\",\"browser_download_url\":\"" + base() + "/" + name + "\"}";
+    }
+
+    private Updates.View check(String current, String channel) {
+        UpdateClient client = new UpdateClient(channel, URI.create(base() + "/releases"), true);
+        UpdateChecker checker = new UpdateChecker(ExtensionVersion.parse(current).orElseThrow(),
+                new UpdateHost(1, dir, () -> { }), store, client, views::add);
+        checker.check();
+        checker.stop();
+        return views.get(views.size() - 1);
+    }
+
+    private Updates.View check() {
+        return check("1.0.2", "prod");
+    }
+
+    private long stored() throws IOException {
+        try (Stream<Path> s = Files.list(dir)) {
+            return s.filter(p -> !p.getFileName().toString().equals("state.properties")).count();
+        }
     }
 
     @Test
-    void missingReleaseIsReportedWithoutAnOffer() throws Exception {
-        latestStatus = 404;
-        UpdateClient client = client();
-        assertEquals(UpdateClient.Kind.NO_RELEASE, client.check().kind());
-        client.close();
+    void aNewerReleaseIsDownloadedVerifiedAndReady() throws Exception {
+        releases = publish("1.0.3");
+        Updates.View view = check();
+        assertEquals(Updates.State.READY, view.state());
+        assertEquals("1.0.3", view.version().toString());
+        assertEquals(2, stored());
+        assertEquals(List.of("CHECKING", "DOWNLOADING", "READY"),
+                views.stream().map(v -> v.state().name()).collect(Collectors.toList()));
+
+        requested.clear();
+        assertEquals(Updates.State.READY, check().state());
+        assertEquals(List.of("/releases"), requested, "a stored version is not downloaded again");
+        status = 500;
+        assertEquals(Updates.State.READY, check().state(), "still ready when GitHub is unreachable");
     }
 
     @Test
-    void productionFollowsTheReleaseTagAndIgnoresTheVersionFile() throws Exception {
-        versionBody = versionJson("1.0.0");
-        UpdateClient client = client();
-        UpdateClient.CheckResult result = client.check();
-        assertEquals(UpdateClient.Kind.AVAILABLE, result.kind());
-        assertEquals("999.0.0", result.offer().version().toString());
-        client.close();
+    void theSameOrAnOlderReleaseChangesNothing() throws Exception {
+        releases = publish("1.0.2");
+        assertEquals(Updates.State.CURRENT, check().state());
+        releases = publish("1.0.1");
+        assertEquals(Updates.State.CURRENT, check().state());
+        status = 404;
+        assertEquals(Updates.State.CURRENT, check().state());
+        assertEquals(0, stored());
     }
 
     @Test
-    void stagingChannelDoesNotOfferAProductionDownload() throws Exception {
-        UpdateClient client = new UpdateClient(
-                URI.create("http://127.0.0.1:" + port + UpdateHosts.VERSION_PATH + "?ref=staging"),
-                URI.create("http://127.0.0.1:" + port + UpdateHosts.LATEST_PATH),
-                false, true);
-        UpdateClient.CheckResult result = client.check();
-        assertEquals(UpdateClient.Kind.AVAILABLE, result.kind());
-        assertEquals(null, result.offer());
-        client.close();
+    void theNewestReleaseOfTheChannelIsChosen() {
+        store = new UpdateStore(dir, "dev", TestRelease.KEY.getPublic());
+        releases = "[" + String.join(",", publish("2.0.0"), publish("1.0.3-dev.2"), publish("1.0.3-dev.10"),
+                publish("1.0.4-staging.1"), "{\"tag_name\":\"nightly\"}") + "]";
+        assertEquals("1.0.3-dev.10", check("1.0.3-dev.1", "dev").version().toString());
     }
 
     @Test
-    void downloadSavesTheJarOnlyWhenTheHashMatches() throws Exception {
-        UpdateClient client = client();
-        ReleaseOffer offer = client.check().offer();
-        Path saved = client.download(offer, dir, dir.resolve("faze-burp-extension-1.0.0.jar"));
-        assertEquals("faze-burp-extension-999.0.0.jar", saved.getFileName().toString());
-        assertTrue(Files.readAllBytes(saved).length > 0);
-        assertTrue(Files.readString(dir.resolve("faze-burp-extension-999.0.0.jar.sha256")).startsWith(UpdateClient.sha256(jar)));
-
-        shaLine = "0".repeat(64) + "  faze-burp-extension-999.0.0.jar\n";
-        Path other = dir.resolve("bad");
-        assertThrows(UpdateClient.UpdateException.class, () -> client.download(offer, other, null));
-        assertFalse(Files.exists(other.resolve("faze-burp-extension-999.0.0.jar")));
-        client.close();
+    void aForgedOrMislabelledReleaseIsRefusedBeforeItsJarIsFetched() throws Exception {
+        for (byte[] manifest : new byte[][]{
+                TestRelease.manifest("1.0.3", 1, JAR, TestRelease.newKey().getPrivate()),
+                TestRelease.manifest("1.0.2", 1, JAR, TestRelease.KEY.getPrivate()),
+                "nonsense".getBytes(StandardCharsets.US_ASCII), null}) {
+            releases = publish("1.0.3", manifest);
+            requested.clear();
+            Updates.View view = check();
+            assertEquals(Updates.State.FAILED, view.state());
+            assertNull(view.version());
+            assertFalse(requested.contains("/faze-burp-extension-1.0.3.jar"));
+        }
+        assertEquals(0, stored());
     }
 
     @Test
-    void redirectOffTheAllowlistIsRejected() throws Exception {
-        redirectTo = "https://evil.example/faze-burp-extension-999.0.0.jar";
-        UpdateClient client = client();
-        ReleaseOffer offer = client.check().offer();
-        UpdateClient.UpdateException error = assertThrows(UpdateClient.UpdateException.class,
-                () -> client.download(offer, dir, null));
-        assertTrue(error.getMessage().contains("allowed GitHub hosts"));
-        client.close();
+    void aDamagedJarIsNotStored() throws Exception {
+        releases = publish("1.0.3");
+        files.put("/faze-burp-extension-1.0.3.jar", "PK evil".getBytes(StandardCharsets.US_ASCII));
+        assertEquals(Updates.State.FAILED, check().state());
+        assertEquals(0, stored());
     }
 
     @Test
-    void productionAllowlistRejectsOtherHostsAndTheDevJar() {
-        assertTrue(UpdateHosts.allowed(UpdateHosts.LATEST, true));
-        assertTrue(UpdateHosts.allowed(UpdateHosts.versionUri("master"), true));
-        assertTrue(UpdateHosts.allowed(UpdateHosts.versionUri("staging"), true));
-        assertTrue(UpdateHosts.allowed(UpdateHosts.versionUri("dev"), true));
-        assertFalse(UpdateHosts.allowed(URI.create(
-                "https://api.github.com" + UpdateHosts.VERSION_PATH + "?ref=main"), true));
-        assertFalse(UpdateHosts.allowed(URI.create("https://evil.example" + UpdateHosts.LATEST_PATH), true));
-        assertFalse(UpdateHosts.allowed(URI.create(
-                "https://github.com/faze-security/Faze-BurpSuite-Extension/releases/download/v999.0.0/faze-burp-extension-999.0.0-dev.jar"),
-                false));
-        assertTrue(UpdateHosts.allowed(URI.create(
-                "https://github.com/faze-security/Faze-BurpSuite-Extension/releases/download/v999.0.0/faze-burp-extension-999.0.0.jar"),
-                false));
-        assertTrue(UpdateHosts.isUpdateTraffic(
-                "https://api.github.com/repos/faze-security/Faze-BurpSuite-Extension/releases/latest"));
-        assertTrue(UpdateHosts.isUpdateTraffic(
-                "https://api.github.com/repos/faze-security/Faze-BurpSuite-Extension/contents/VERSION?ref=master"));
+    void aRedirectToAnotherHostIsRefused() throws Exception {
+        releases = publish("1.0.3");
+        redirect = "https://evil.example/x.jar";
+        Updates.View view = check();
+        assertEquals(Updates.State.FAILED, view.state());
+        assertTrue(view.message().contains("allowed GitHub hosts"), view.message());
+        assertEquals(0, stored());
+    }
+
+    @Test
+    void aVersionThatFailedHereIsNotDownloadedAgain() {
+        releases = publish("1.0.3");
+        store.block(ExtensionVersion.parse("1.0.3").orElseThrow());
+        assertEquals(Updates.State.BLOCKED, check().state());
+        assertEquals(List.of("/releases"), requested);
+    }
+
+    @Test
+    void aReleaseForANewerLoaderAsksForAManualInstall() throws Exception {
+        releases = publish("1.0.3", TestRelease.manifest("1.0.3", 2, JAR, TestRelease.KEY.getPrivate()));
+        Updates.View view = check();
+        assertEquals(Updates.State.MANUAL, view.state());
+        assertEquals("1.0.3", view.version().toString());
+        assertEquals(0, stored());
+    }
+
+    @Test
+    void onlyGitHubReleaseAddressesAreAllowed() {
+        for (String channel : List.of("prod", "staging", "dev")) {
+            assertTrue(UpdateHosts.allowed(UpdateHosts.metadata(channel), true, false));
+        }
+        String release = "https://github.com/faze-security/Faze-BurpSuite-Extension/releases/download/";
+        assertTrue(allowed(release + "v1.0.3/faze-burp-extension-1.0.3.jar"));
+        assertTrue(allowed(release + "v1.0.3-dev.1/faze-burp-extension-1.0.3-dev.1.jar.update"));
+        assertTrue(allowed("https://release-assets.githubusercontent.com/github-production-release-asset/1?x=y"));
+        assertFalse(allowed(release + "v1.0.3/faze-burp-extension-1.0.4.jar"));
+        assertFalse(allowed(release.replace("faze-security", "someone") + "v1.0.3/faze-burp-extension-1.0.3.jar"));
+        assertFalse(allowed(release.replace("https", "http") + "v1.0.3/faze-burp-extension-1.0.3.jar"));
+        assertFalse(allowed("https://evil.example/faze-burp-extension-1.0.3.jar"));
+        assertFalse(allowed("http://127.0.0.1/faze-burp-extension-1.0.3.jar"));
+    }
+
+    private static boolean allowed(String url) {
+        return UpdateHosts.allowed(URI.create(url), false, false);
+    }
+
+    @Test
+    void onlyOurOwnUpdateTrafficIsLeftOutOfCapture() {
+        for (String channel : List.of("prod", "dev")) {
+            assertTrue(UpdateHosts.isUpdateTraffic(UpdateHosts.metadata(channel).toString()));
+        }
         assertFalse(UpdateHosts.isUpdateTraffic("https://github.com/faze-security/Faze-BurpSuite-Extension"));
         assertFalse(UpdateHosts.isUpdateTraffic("https://release-assets.githubusercontent.com/github-production-release-asset/1"));
         assertFalse(UpdateHosts.isUpdateTraffic("https://objects.githubusercontent.com/github-production-release-asset/1"));
     }
 
     @Test
-    void versionsCompareAndRejectLooseTags() {
-        assertTrue(ExtensionVersion.parse("v999.0.0").orElseThrow()
-                .compareTo(ExtensionVersion.parse("1.0.0").orElseThrow()) > 0);
-        assertTrue(ExtensionVersion.parse("1.2").isEmpty());
-        assertTrue(ExtensionVersion.parse("1.0.0-dev").isEmpty());
-    }
-
-    @Test
-    void releaseWithoutChecksumIsRejected() {
-        String json = releaseJson("999.0.0", 12).replace("faze-burp-extension-999.0.0.jar.sha256", "notes.txt");
-        assertThrows(UpdateClient.UpdateException.class, () -> UpdateClient.parseRelease(json, true));
-    }
-
-    private UpdateClient client() {
-        return new UpdateClient(
-                URI.create("http://127.0.0.1:" + port + UpdateHosts.VERSION_PATH + "?ref=master"),
-                URI.create("http://127.0.0.1:" + port + UpdateHosts.LATEST_PATH),
-                true, true);
-    }
-
-    private static String versionJson(String version) {
-        String encoded = java.util.Base64.getEncoder().encodeToString((version + "\n").getBytes(StandardCharsets.UTF_8));
-        return "{\"encoding\":\"base64\",\"content\":\"" + encoded + "\"}";
-    }
-
-    private String releaseJson(String version, int size) {
-        String base = "http://127.0.0.1:" + port + "/faze-security/Faze-BurpSuite-Extension/releases/download/v"
-                + version + "/";
-        return "{\"tag_name\":\"v" + version + "\",\"draft\":false,\"prerelease\":false,\"assets\":["
-                + "{\"name\":\"faze-burp-extension-" + version + ".jar\",\"size\":" + size
-                + ",\"browser_download_url\":\"" + base + "faze-burp-extension-" + version + ".jar\"},"
-                + "{\"name\":\"faze-burp-extension-" + version + ".jar.sha256\",\"size\":80,"
-                + "\"browser_download_url\":\"" + base + "faze-burp-extension-" + version + ".jar.sha256\"}]}";
-    }
-
-    private static byte[] jarBytes() {
-        return new byte[]{'P', 'K', 3, 4, 1, 2, 3, 4};
+    void versionsAreTheirGitTags() {
+        for (String tag : List.of("v1.0.3", "v1.0.3-dev.1", "v1.0.3-staging.12")) {
+            assertEquals(tag, "v" + ExtensionVersion.parse(tag).orElseThrow());
+        }
+        for (String tag : List.of("1.2", "1.0.0-dev", "1.0.0-dev.0", "1.0.0-beta.1", "1.0.0.1", "01.0.0")) {
+            assertTrue(ExtensionVersion.parse(tag).isEmpty(), tag);
+        }
     }
 }

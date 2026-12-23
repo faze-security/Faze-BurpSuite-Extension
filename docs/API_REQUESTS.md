@@ -421,77 +421,35 @@ A viewer can call session, but upload and status for ingest require Editor. The 
 
 ## 4. GitHub update requests
 
-These calls send no FAZE API key, client token, or ART UUID.
-
-Common headers:
+These calls send no FAZE API key, client token, or ART UUID. Common headers:
 
 - `Accept: application/vnd.github+json, application/octet-stream`
-- `User-Agent: FAZE-Burp-Extension/1.0.0`
+- `User-Agent: FAZE-Burp-Extension/<version>`
 - `X-GitHub-Api-Version: 2022-11-28`
 
-### Example 1 — latest release check
+### Find the newest version
 
-```http
-GET /repos/faze-security/Faze-BurpSuite-Extension/releases/latest HTTP/1.1
-Host: api.github.com
-Accept: application/vnd.github+json, application/octet-stream
-User-Agent: FAZE-Burp-Extension/1.0.0
-X-GitHub-Api-Version: 2022-11-28
+Production: `GET https://api.github.com/repos/faze-security/Faze-BurpSuite-Extension/releases/latest`
+
+Staging and dev: `GET https://api.github.com/repos/faze-security/Faze-BurpSuite-Extension/releases?per_page=50`, then the highest version whose tag ends in `-staging.<n>` or `-dev.<n>`.
+
+`tag_name` is the version. HTTP 404 means that nothing is published. HTTP 403 or 429 means that GitHub refused the check; the next one runs after the next login or in six hours.
+
+### Download it
+
+1. `GET https://github.com/faze-security/Faze-BurpSuite-Extension/releases/download/v1.0.3/faze-burp-extension-1.0.3.jar.update`
+2. `GET https://github.com/faze-security/Faze-BurpSuite-Extension/releases/download/v1.0.3/faze-burp-extension-1.0.3.jar`
+
+The first file is the signed manifest:
+
+```text
+faze-update=1
+channel=prod
+version=1.0.3
+loader=1
+size=1234567
+sha256=<64 hex digits>
+signature=<Base64 Ed25519 signature of all bytes before this line>
 ```
 
-### Example 2 — no release published
-
-The same GET returns HTTP 404. The FAZE tab shows that no release is published.
-
-### Example 3 — newer release
-
-HTTP 200. `tag_name` is a version newer than the loaded JAR, and `assets` contains `faze-burp-extension-<version>.jar` and `faze-burp-extension-<version>.jar.sha256`.
-
-### Example 4 — loaded version is already current
-
-HTTP 200 with `tag_name` `v1.0.0` while the loaded JAR is `1.0.0`. No download is offered.
-
-### Example 5 — GitHub rate limit
-
-HTTP 403 or 429. The tab says GitHub refused the update check.
-
-### Example 6 — download the checksum
-
-```http
-GET /faze-security/Faze-BurpSuite-Extension/releases/download/v1.0.2/faze-burp-extension-1.0.2.jar.sha256 HTTP/1.1
-Host: github.com
-```
-
-### Example 7 — download the JAR
-
-```http
-GET /faze-security/Faze-BurpSuite-Extension/releases/download/v1.0.2/faze-burp-extension-1.0.2.jar HTTP/1.1
-Host: github.com
-```
-
-### Example 8 — tag without the `v` prefix
-
-```http
-GET /faze-security/Faze-BurpSuite-Extension/releases/download/1.0.2/faze-burp-extension-1.0.2.jar HTTP/1.1
-Host: github.com
-```
-
-The client accepts this only when the release tag parses as `1.0.2`.
-
-### Example 9 — redirect to the current asset host
-
-GitHub may answer the download with HTTP 302 and a `Location` on `release-assets.githubusercontent.com`. The client follows that redirect only over HTTPS.
-
-### Example 10 — redirect to the older asset host
-
-The same download may redirect to `objects.githubusercontent.com`. Any other redirect host is refused.
-
-### Example 11 — checksum does not match
-
-The JAR is downloaded, the SHA-256 differs from the published file, and the extension does not keep the JAR.
-
-### Example 12 — release is missing the checksum asset
-
-The latest-release JSON has the JAR and no `.sha256` asset. The client does not offer the download.
-
-The saved file is the production JAR. The running extension is not replaced. The user loads the saved JAR in Burp.
+The JAR is requested only when the signature, channel and version are right, and kept only when its size and SHA-256 match. GitHub answers both requests with a redirect to `release-assets.githubusercontent.com` or `objects.githubusercontent.com`; any other host is refused.

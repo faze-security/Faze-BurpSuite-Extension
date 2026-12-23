@@ -276,7 +276,7 @@ class CaptureCoreTest {
         CaptureCore github = new CaptureCore(capturing::get, () -> false, () -> scope, generation::get, pairing, queue,
                 log, clock, new ContentDeduper(), () -> "https://api.faze.security");
         github.onRequest(1, ToolType.PROXY,
-                () -> "https://api.github.com/repos/faze-security/Faze-BurpSuite-Extension/contents/VERSION?ref=master",
+                () -> "https://api.github.com/repos/faze-security/Faze-BurpSuite-Extension/releases/latest",
                 () -> "GET", () -> copy(REQ));
         github.onRequest(2, ToolType.PROXY, () -> "https://github.com/faze-security/Faze-BurpSuite-Extension",
                 () -> "GET", () -> copy(REQ));

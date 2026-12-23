@@ -5,26 +5,18 @@ import com.faze.burp.api.FazeApiClient;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Proxy;
-import java.nio.file.Files;
-import java.nio.file.Path;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /** The default (production) build must ignore any stored or typed API URL. */
 class ApiUrlLockTest {
 
     @Test
-    void productionBuildIsLockedByDefault() throws Exception {
+    void productionBuildIsLockedByDefault() {
         assumeTrue("prod".equals(BuildInfo.channel()), "prod-only assertion, skipped on " + BuildInfo.channel());
         assertFalse(BuildInfo.customApiUrlAllowed());
-        Path versionFile = Path.of(System.getProperty("contracts.dir")).resolveSibling("VERSION");
-        assertEquals(Files.readString(versionFile).strip(), BuildInfo.version());
-        assertEquals("prod", BuildInfo.channel());
-        assertEquals("master", BuildInfo.updateBranch());
-        assertTrue(BuildInfo.releaseDownloadAllowed());
     }
 
     @Test

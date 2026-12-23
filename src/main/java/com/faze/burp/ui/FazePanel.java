@@ -13,8 +13,8 @@ import com.faze.burp.sync.TrafficLog;
 import com.faze.burp.ui.theme.Palette;
 import com.faze.burp.ui.theme.ThemeManager;
 import com.faze.burp.ui.theme.ThemeMode;
-import com.faze.burp.update.ReleaseOffer;
-import com.faze.burp.update.UpdateChecker;
+import com.faze.burp.update.UpdateHosts;
+import com.faze.burp.update.Updates;
 
 import javax.swing.BorderFactory;
 import javax.swing.Box;
@@ -48,6 +48,7 @@ import java.util.Arrays;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 import java.util.function.Function;
 
 /** The FAZE suite tab. All Swing work happens on the EDT; network calls run on {@code background}. */
@@ -77,13 +78,14 @@ public final class FazePanel extends JPanel {
     private final CardLayout cards = new CardLayout();
     private final JPanel body = new JPanel(cards);
     private final JLabel statusChip = new Flat.Pill("Disconnected");
-    private final JLabel versionLabel = new JLabel("Version " + BuildInfo.version());
+    private final JLabel versionLabel = new JLabel("Version " + BuildInfo.version()
+            + (BuildInfo.channel().equals("prod") ? "" : " (" + BuildInfo.channel() + ")"));
     final JLabel updateLabel = new JLabel(" ");
     private final JButton checkUpdateButton = new Flat.Button("Check for updates");
     /** In the header, so it is reachable before login too. Hidden unless a newer version exists. */
     final JButton updateButton = new Flat.Button("");
-    private final UpdateChecker updates;
-    private ReleaseOffer offered;
+    private final Updates updates;
+    private Updates.View update = new Updates.View(Updates.State.OFF, "", null);
 
     private final JTextField baseUrlField = new JTextField(32);
     private final JPasswordField apiKeyField = new JPasswordField(32);
@@ -116,7 +118,7 @@ public final class FazePanel extends JPanel {
     public FazePanel(SessionManager sessions, Settings settings, ThemeManager theme, TrafficLog log,
                      CaptureQueue queue, MemoryBudget budget, AtomicBoolean capturing, AtomicBoolean webSockets,
                      Function<LoginRequest, FazeApiClient> clientFactory, ExecutorService background,
-                     Runnable onLogout, String extensionFile) {
+                     Runnable onLogout, Function<Consumer<Updates.View>, Updates> updates) {
         super(new BorderLayout());
         this.sessions = sessions;
         this.settings = settings;
@@ -129,7 +131,7 @@ public final class FazePanel extends JPanel {
         this.clientFactory = clientFactory;
         this.background = background;
         this.onLogout = onLogout;
-        this.updates = new UpdateChecker(extensionFile, view -> SwingUtilities.invokeLater(() -> showUpdate(view)));
+        this.updates = updates.apply(view -> SwingUtilities.invokeLater(() -> showUpdate(view)));
 
         add(buildHeader(), BorderLayout.NORTH);
         body.add(buildLogin(), CARD_LOGIN);
@@ -145,7 +147,7 @@ public final class FazePanel extends JPanel {
 
         timer = new Timer(500, e -> tick());
         timer.start();
-        updates.start();
+        this.updates.start();
     }
 
     /** Extension unload: stop the UI timer, the update check, and forget any typed secret. */
@@ -180,7 +182,7 @@ public final class FazePanel extends JPanel {
         updateButton.putClientProperty(ROLE, "primary");
         updateButton.setBorder(new javax.swing.border.EmptyBorder(6, 14, 6, 14));
         updateButton.setVisible(false);
-        updateButton.addActionListener(e -> confirmDownload());
+        updateButton.addActionListener(e -> update());
         right.add(updateButton);
         statusChip.putClientProperty(ROLE, "chip-warning");
         right.add(statusChip);
@@ -355,7 +357,7 @@ public final class FazePanel extends JPanel {
                 "FAZE re-checks every record against the ART scope and stores accepted records for 30 days.",
                 "A request already captured in this login is not sent again when only query or body values change.",
                 "Credentials stay in memory and are discarded on log out, unload or Burp exit.",
-                "A newer release is downloaded only after you confirm. The running JAR is left in place until you load the new file."));
+                "New FAZE versions are downloaded in the background, checked against FAZE's signature, and started when Burp next opens."));
         about.setEditable(false);
         about.setLineWrap(true);
         about.setWrapStyleWord(true);
@@ -471,45 +473,37 @@ public final class FazePanel extends JPanel {
         applyPalette(theme.palette());
     }
 
-    private void showUpdate(UpdateChecker.View view) {
-        offered = view.offer();
+    void showUpdate(Updates.View view) {
+        update = view;
         updateLabel.setText(view.message());
-        boolean busy = view.state() == UpdateChecker.State.CHECKING || view.state() == UpdateChecker.State.DOWNLOADING;
-        checkUpdateButton.setEnabled(!busy);
-        showUpdateButton(view);
-        if (view.state() == UpdateChecker.State.SAVED && view.saved() != null) {
-            Dialogs.info(this, theme.palette(), "FAZE update", view.message() + "\n" + view.saved());
-        }
+        checkUpdateButton.setEnabled(view.state() != Updates.State.CHECKING
+                && view.state() != Updates.State.DOWNLOADING);
+        // A version that is ready stays ready while a later check runs, so the button does not flicker.
+        updateButton.setVisible(view.version() != null);
+        updateButton.setText(view.state() == Updates.State.MANUAL
+                ? "Get version " + view.version() : "Restart FAZE to update");
     }
 
-    /** Visible only while a newer version is known; a failed download keeps it so the user can retry. */
-    void showUpdateButton(UpdateChecker.View view) {
-        ReleaseOffer offer = view.offer();
-        switch (view.state()) {
-            case CHECKING, DOWNLOADING -> updateButton.setEnabled(false);
-            case AVAILABLE, FAILED -> {
-                updateButton.setVisible(offer != null || view.state() == UpdateChecker.State.AVAILABLE);
-                updateButton.setEnabled(true);
-                updateButton.setText(offer != null ? "Download version " + offer.version() : "New version available");
-            }
-            default -> updateButton.setVisible(false);
-        }
-    }
-
-    private void confirmDownload() {
-        ReleaseOffer offer = offered;
-        if (offer == null) {
-            Dialogs.info(this, theme.palette(), "FAZE update", updateLabel.getText() + "\n"
-                    + "Build the new JAR from the " + BuildInfo.updateBranch() + " branch and load it in Extensions.");
+    private void update() {
+        if (update.version() == null) {
             return;
         }
-        boolean download = Dialogs.confirm(this, theme.palette(), "Download update",
-                "Download FAZE " + offer.version() + "?\n"
-                        + "The JAR is checked against the published SHA-256 and saved next to the current extension.\n"
-                        + "This extension keeps running until you load the new JAR.", "Download");
-        if (download) {
-            updates.download();
+        if (update.state() == Updates.State.MANUAL) {
+            Dialogs.info(this, theme.palette(), "FAZE update", "Version " + update.version()
+                    + " changes the part of FAZE that Burp loads, so it cannot install itself.\n\n"
+                    + "Download its JAR and add it in Extensions in place of this one:\n" + UpdateHosts.RELEASES_PAGE);
+            return;
         }
+        int waiting = queue.size();
+        if (connected && !Dialogs.confirm(this, theme.palette(), "Update FAZE",
+                "FAZE will restart as version " + update.version() + ". Burp keeps running.\n\n"
+                        + "You will be logged out and capture stops until you log in again."
+                        + (waiting == 0 ? "" : "\n" + waiting + " captured requests that are still waiting to upload will be lost."),
+                "Restart FAZE")) {
+            return;
+        }
+        updateButton.setEnabled(false);
+        updates.restart();
     }
 
     /** Refresh runs every minute; rebuilding an unchanged table would reset the user's selection and scroll. */

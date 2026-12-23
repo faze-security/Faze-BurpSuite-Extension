@@ -8,68 +8,56 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * Hosts the updater may contact. Release metadata comes from the GitHub API. The JAR download
- * starts on {@code github.com} and may redirect only to GitHub's release asset hosts.
+ * Hosts the updater may contact. Release metadata comes from the GitHub API. A download starts on
+ * {@code github.com} and may redirect only to GitHub's release asset hosts.
  */
 public final class UpdateHosts {
 
-    public static final String OWNER = "faze-security";
-    public static final String REPO = "Faze-BurpSuite-Extension";
-    public static final String LATEST_PATH = "/repos/" + OWNER + "/" + REPO + "/releases/latest";
-    public static final String VERSION_PATH = "/repos/" + OWNER + "/" + REPO + "/contents/VERSION";
-    public static final URI LATEST = URI.create("https://api.github.com" + LATEST_PATH);
-
-    public static URI versionUri(String branch) {
-        if (!"master".equals(branch) && !"staging".equals(branch) && !"dev".equals(branch)) {
-            throw new IllegalArgumentException("update branch");
-        }
-        return URI.create("https://api.github.com" + VERSION_PATH + "?ref=" + branch);
-    }
-    public static final String DOWNLOAD_PREFIX = "/" + OWNER + "/" + REPO + "/releases/download/";
+    private static final String REPO = "/faze-security/Faze-BurpSuite-Extension";
+    static final String RELEASES_PATH = "/repos" + REPO + "/releases";
+    static final String LATEST_PATH = RELEASES_PATH + "/latest";
+    private static final String RELEASES_QUERY = "per_page=50";
+    private static final String DOWNLOAD_PREFIX = REPO + "/releases/download/";
+    /** Shown to the user when an update has to be installed by hand. */
+    public static final String RELEASES_PAGE = "https://github.com" + REPO + "/releases";
 
     private static final Set<String> DOWNLOAD_HOSTS = Set.of(
             "github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com");
-    private static final Pattern RELEASE_FILE = Pattern.compile(
-            "^/" + OWNER + "/" + REPO + "/releases/download/v?(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})"
-                    + "/faze-burp-extension-\\1\\.\\2\\.\\3\\.jar(\\.sha256)?$");
+    private static final Pattern RELEASE_FILE = Pattern.compile("^" + DOWNLOAD_PREFIX
+            + "v(?<version>" + ExtensionVersion.PATTERN + ")/faze-burp-extension-\\k<version>\\.jar(\\.update)?$");
 
     private UpdateHosts() {
     }
 
-    /** Production URLs: HTTPS, no user info, and a host this updater is allowed to use. */
-    public static boolean allowed(URI uri, boolean metadata) {
-        return allowed(uri, metadata, false);
+    /** GitHub's "latest" is the newest production release; test channels are pre-releases and need the list. */
+    static URI metadata(String channel) {
+        return URI.create("https://api.github.com"
+                + (channel.equals("prod") ? LATEST_PATH : RELEASES_PATH + "?" + RELEASES_QUERY));
     }
 
+    /** HTTPS, no user info, and a host this updater is allowed to use. */
     static boolean allowed(URI uri, boolean metadata, boolean loopbackHttp) {
         if (uri == null || uri.getHost() == null || uri.getUserInfo() != null || uri.getFragment() != null) {
             return false;
         }
         String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
         String host = uri.getHost().toLowerCase(Locale.ROOT);
-        if (loopbackHttp && scheme.equals("http") && loopback(host)) {
-            return !metadata || uri.getRawQuery() == null || versionRef(uri.getRawQuery());
+        if (loopbackHttp && scheme.equals("http") && host.equals("127.0.0.1")) {
+            return true;
         }
-        if (!scheme.equals("https")) {
+        if (!scheme.equals("https") || (uri.getPort() != -1 && uri.getPort() != 443)) {
             return false;
         }
+        String path = uri.getRawPath() == null ? "" : uri.getRawPath();
+        String query = uri.getRawQuery();
         if (metadata) {
-            if (!host.equals("api.github.com")) {
-                return false;
-            }
-            String path = uri.getRawPath();
-            String query = uri.getRawQuery();
-            return (LATEST_PATH.equals(path) && query == null)
-                    || (VERSION_PATH.equals(path) && versionRef(query));
-        }
-        if (!DOWNLOAD_HOSTS.contains(host)) {
-            return false;
+            return host.equals("api.github.com") && (LATEST_PATH.equals(path) && query == null
+                    || RELEASES_PATH.equals(path) && RELEASES_QUERY.equals(query));
         }
         if (host.equals("github.com")) {
-            String path = uri.getRawPath() == null ? "" : uri.getRawPath();
-            return uri.getRawQuery() == null && RELEASE_FILE.matcher(path).matches();
+            return query == null && RELEASE_FILE.matcher(path).matches();
         }
-        return true;
+        return DOWNLOAD_HOSTS.contains(host);
     }
 
     /**
@@ -81,23 +69,12 @@ public final class UpdateHosts {
             if (!"https".equals(t.scheme()) || t.port() != 443) {
                 return false;
             }
-            String host = t.host();
             String path = t.path() == null ? "" : t.path();
-            if (host.equals("api.github.com")) {
-                return LATEST_PATH.equals(path) || VERSION_PATH.equals(path);
-            }
-            if (host.equals("github.com")) {
-                return path.startsWith(DOWNLOAD_PREFIX);
-            }
-            return false;
+            return switch (t.host()) {
+                case "api.github.com" -> LATEST_PATH.equals(path) || RELEASES_PATH.equals(path);
+                case "github.com" -> path.startsWith(DOWNLOAD_PREFIX);
+                default -> false;
+            };
         }).orElse(false);
-    }
-
-    private static boolean versionRef(String query) {
-        return "ref=master".equals(query) || "ref=staging".equals(query) || "ref=dev".equals(query);
-    }
-
-    private static boolean loopback(String host) {
-        return host.equals("localhost") || host.equals("127.0.0.1") || host.equals("[::1]");
     }
 }

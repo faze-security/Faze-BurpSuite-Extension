@@ -34,18 +34,18 @@ public final class BuildInfo {
         return raw.equals("staging") || raw.equals("dev") ? raw : "prod";
     }
 
-    /** Branch whose {@code VERSION} file this JAR compares against. */
-    public static String updateBranch() {
-        return switch (channel()) {
-            case "dev" -> "dev";
-            case "staging" -> "staging";
-            default -> "master";
-        };
+    /** True only in a JAR built from a git tag. A local build keeps running the code it was built from. */
+    public static boolean automaticUpdates() {
+        return "true".equals(BUILD.getProperty("release", "false").strip());
     }
 
-    /** Only the production channel downloads a published production JAR. */
-    public static boolean releaseDownloadAllowed() {
-        return channel().equals("prod");
+    /** Raised only when a version needs something older loaders do not have; users then install it by hand. */
+    public static int loader() {
+        try {
+            return Integer.parseInt(BUILD.getProperty("loader", "1").strip());
+        } catch (NumberFormatException e) {
+            return 1;
+        }
     }
 
     /** Anything unreadable means production (locked) and an unknown version. */

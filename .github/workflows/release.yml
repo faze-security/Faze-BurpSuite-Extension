@@ -1,5 +1,7 @@
 name: Release
 
+# A tag is a release: v1.0.3 for production (commit on master), v1.0.3-staging.1 or v1.0.3-dev.1 for the test
+# channels (commit on that branch). Installed copies of that channel then update themselves.
 on:
   push:
     tags:
@@ -19,20 +21,17 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-      - name: Tag matches the build and is on master
+      - name: Tag is on the branch of its channel
         run: |
-          version=$(tr -d '[:space:]' < VERSION)
-          test -n "$version"
-          test "v${version}" = "${GITHUB_REF_NAME}"
-          git fetch origin master
-          git merge-base --is-ancestor "${GITHUB_SHA}" origin/master
+          case "${GITHUB_REF_NAME}" in
+            *-dev.*) branch=dev ;;
+            *-staging.*) branch=staging ;;
+            *) branch=master ;;
+          esac
+          git fetch origin "$branch"
+          git merge-base --is-ancestor "${GITHUB_SHA}" FETCH_HEAD
       - name: Build
-        run: chmod +x gradlew && ./gradlew clean build
-      - name: Release files exist
-        run: |
-          version=$(tr -d '[:space:]' < VERSION)
-          test -f "build/libs/faze-burp-extension-${version}.jar"
-          test -f "build/libs/faze-burp-extension-${version}.jar.sha256"
+        run: chmod +x gradlew && ./gradlew clean build "-PreleaseVersion=${GITHUB_REF_NAME#v}"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: extension
@@ -41,6 +40,7 @@ jobs:
             build/libs/faze-burp-extension-*.jar.sha256
           if-no-files-found: error
 
+  # Separate from the build so that no build code or dependency ever runs next to the signing key.
   publish:
     needs: build
     runs-on: ubuntu-latest
@@ -51,15 +51,37 @@ jobs:
         with:
           name: extension
           path: dist
+      - name: Sign
+        env:
+          SIGNING_KEY: ${{ secrets.FAZE_UPDATE_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          jar="dist/faze-burp-extension-${version}.jar"
+          field() { unzip -p "$jar" faze-build.properties | tr -d '\r' | sed -n "s/^$1=//p"; }
+          test "$(field version)" = "$version"
+          test "$(field release)" = "true"
+          test -n "$SIGNING_KEY"
+          (umask 077; printf '%s\n' "$SIGNING_KEY" > "$RUNNER_TEMP/key.pem")
+          trap 'rm -f "$RUNNER_TEMP/key.pem"' EXIT
+          # Every installed copy reads this format, see SignedRelease.java.
+          printf 'faze-update=1\nchannel=%s\nversion=%s\nloader=%s\nsize=%s\nsha256=%s\n' \
+            "$(field channel)" "$version" "$(field loader)" "$(stat -c %s "$jar")" \
+            "$(sha256sum "$jar" | cut -d' ' -f1)" > "$RUNNER_TEMP/manifest"
+          openssl pkeyutl -sign -rawin -inkey "$RUNNER_TEMP/key.pem" -in "$RUNNER_TEMP/manifest" -out "$RUNNER_TEMP/signature"
+          { cat "$RUNNER_TEMP/manifest"; printf 'signature=%s\n' "$(base64 -w0 "$RUNNER_TEMP/signature")"; } > "${jar}.update"
+          cat "${jar}.update"
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
           # This job has no checkout, so gh cannot find the repository by itself.
           GH_REPO: ${{ github.repository }}
         run: |
-          jar=$(find dist -name 'faze-burp-extension-*.jar' ! -name '*-dev.jar' | head -n 1)
-          test -n "$jar"
-          test -f "${jar}.sha256"
-          gh release create "${GITHUB_REF_NAME}" "$jar" "${jar}.sha256" \
-            --title "FAZE Burp extension ${GITHUB_REF_NAME#v}" \
-            --notes "Production JAR for Burp Suite. Check the SHA-256 file before loading it."
+          version="${GITHUB_REF_NAME#v}"
+          jar="dist/faze-burp-extension-${version}.jar"
+          kind=(--latest --notes "Installed copies update themselves. For a first install, load the JAR in Burp under Extensions.")
+          case "$version" in
+            *-*) kind=(--prerelease --latest=false --notes "Test build for FAZE developers. Do not use it for real work.") ;;
+          esac
+          gh release create "${GITHUB_REF_NAME}" "$jar" "${jar}.sha256" "${jar}.update" \
+            --title "FAZE Burp extension ${version}" "${kind[@]}"

@@ -2,6 +2,6 @@ package com.faze.burp.update;
 
 import java.net.URI;
 
-/** A newer published release the user can download. */
-public record ReleaseOffer(ExtensionVersion version, URI jarUrl, URI sha256Url, long jarBytes) {
+/** A published release. The addresses are null when it was published without a signed manifest. */
+public record ReleaseOffer(ExtensionVersion version, URI jarUrl, URI manifestUrl) {
 }

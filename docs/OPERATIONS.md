@@ -34,10 +34,10 @@ The Gateway enforces a 1 MiB body for `BurpUploadTraffic`. Make sure nginx/ALB `
 ## Extension
 
 - Minimum: Burp Suite with Montoya API 2026.7 and Java 21 runtime (current Burp bundles a newer JRE).
-- Distribute `faze-burp-extension-1.0.2.jar` together with its `.sha256`.
-- Publish a GitHub release whose tag is `v` plus the `version` in `build.gradle.kts`, and attach `faze-burp-extension-<version>.jar` and `faze-burp-extension-<version>.jar.sha256`. The production extension offers that release when its version is newer than the loaded JAR. Pushing a matching `v*` tag runs `.github/workflows/release.yml`. The repository has no release until that tag is published.
-- After a download, load the saved JAR in Burp → Extensions. Auto-reload applies only when the loaded file itself changes.
-- The production JAR always uses `https://api.faze.security` and shows no URL field. It compares its version with the tag of the latest GitHub release. A staging JAR is built with `-Pchannel=staging`, stays locked to the official API, and compares with `VERSION` on `staging`. Only a JAR built with `-Pchannel=dev` or `-PcustomApiUrl=true` lets the login form edit the URL, checks `VERSION` on `dev`, and is for local testing.
+- First install: give the user the JAR from the latest [GitHub release](https://github.com/faze-security/Faze-BurpSuite-Extension/releases/latest). Installed copies from 1.0.3 on update themselves. Versions 1.0.0 to 1.0.2 have to be replaced by hand once.
+- Release: push a tag `v<version>` on `master`. `.github/workflows/release.yml` builds, signs and publishes it, and every production install downloads it within about six hours of Burp running. `v<version>-staging.<n>` and `v<version>-dev.<n>` release to the test channels only. To undo a release, publish a higher version with the fix.
+- Signing key: Ed25519, private half in the Actions secret `FAZE_UPDATE_SIGNING_KEY`, public half in `SignedRelease.java`. Keep an offline copy. If it is lost, installed copies can no longer be updated and every user has to install a JAR with a new key by hand. If it leaks, do the same at once.
+- The production JAR always uses `https://api.faze.security` and shows no URL field, and so does a staging JAR. Only a dev JAR lets the login form edit the URL; it is for local testing. Local builds (no tag) never update themselves.
 
 ## Monitoring
 
