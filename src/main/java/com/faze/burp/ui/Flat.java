@@ -181,7 +181,7 @@ final class Flat {
         }
     }
 
-    enum Kind { GLOBE, KEY, TOKEN, ART, EYE, EYE_OFF, SUN, MOON, MONITOR }
+    enum Kind { GLOBE, KEY, TOKEN, ART, EYE, EYE_OFF, SUN, MOON, MONITOR, SEARCH }
 
     /** Line icons drawn with Java2D in the component's own text colour; no image files to ship. */
     record Glyph(Kind kind, int size) implements Icon {
@@ -253,6 +253,10 @@ final class Flat {
                     g2.draw(new java.awt.geom.RoundRectangle2D.Double(1.5, 2, s - 3, s * 0.62, 3, 3));
                     g2.draw(new Line2D.Double(s / 2, s * 0.64 + 2, s / 2, s - 3));
                     g2.draw(new Line2D.Double(s * 0.3, s - 2.5, s * 0.7, s - 2.5));
+                }
+                case SEARCH -> {
+                    g2.draw(new Ellipse2D.Double(1.5, 1.5, s * 0.58, s * 0.58));
+                    g2.draw(new Line2D.Double(s * 0.62, s * 0.62, s - 1.5, s - 1.5));
                 }
                 case EYE, EYE_OFF -> {
                     Path2D eye = new Path2D.Double();

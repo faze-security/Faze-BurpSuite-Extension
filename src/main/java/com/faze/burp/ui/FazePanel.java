@@ -54,7 +54,7 @@ import java.util.function.Function;
 /** The FAZE suite tab. All Swing work happens on the EDT; network calls run on {@code background}. */
 public final class FazePanel extends JPanel {
 
-    private static final String ROLE = "faze.role";
+    static final String ROLE = "faze.role";
     private static final String ICON = "faze.icon";
     /** Body text size; headings are larger and bold. */
     private static final float BODY = 13f;
@@ -317,21 +317,21 @@ public final class FazePanel extends JPanel {
         traffic.setRowHeight(26);
         traffic.setShowVerticalLines(false);
         traffic.setIntercellSpacing(new java.awt.Dimension(0, 1));
-        traffic.getTableHeader().setPreferredSize(new java.awt.Dimension(0, 28));
-        traffic.getColumnModel().getColumn(3).setPreferredWidth(480);
+        int[] widths = {90, 90, 110, 520, 100, 110, 160};
+        for (int i = 0; i < widths.length; i++) {
+            traffic.getColumnModel().getColumn(i).setPreferredWidth(widths[i]);
+        }
         trafficScroll = new JScrollPane(traffic);
         trafficScroll.setVerticalScrollBarPolicy(JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED);
         trafficScroll.getVerticalScrollBar().setUnitIncrement(18);
-        HeaderFilters.install(traffic, trafficScroll);
-        tabs.addTab("Traffic", trafficScroll);
+        tabs.addTab("Traffic", HeaderFilters.install(traffic, trafficScroll));
 
         JTable assetsTable = plainText(new JTable(assetsModel));
         assetsTable.setRowHeight(26);
         assetsTable.setShowVerticalLines(false);
         JScrollPane assetsScroll = new JScrollPane(assetsTable);
-        HeaderFilters.install(assetsTable, assetsScroll);
         JPanel assets = new JPanel(new BorderLayout());
-        assets.add(assetsScroll, BorderLayout.CENTER);
+        assets.add(HeaderFilters.install(assetsTable, assetsScroll), BorderLayout.CENTER);
         JPanel excl = new JPanel(new BorderLayout());
         excl.setBorder(BorderFactory.createEmptyBorder(8, 0, 0, 0));
         excl.add(secondary(new JLabel("Excluded (never captured):")), BorderLayout.NORTH);
@@ -526,7 +526,15 @@ public final class FazePanel extends JPanel {
     static <T extends JComponent> T plainText(T comp) {
         comp.putClientProperty("html.disable", Boolean.TRUE);
         if (comp instanceof JTable table) {
-            DefaultTableCellRenderer renderer = new DefaultTableCellRenderer();
+            DefaultTableCellRenderer renderer = new DefaultTableCellRenderer() {
+                @Override
+                public Component getTableCellRendererComponent(JTable t, Object value, boolean selected,
+                                                               boolean focused, int row, int column) {
+                    super.getTableCellRendererComponent(t, value, selected, focused, row, column);
+                    setBorder(BorderFactory.createEmptyBorder(0, HeaderFilters.PAD, 0, HeaderFilters.PAD));
+                    return this;
+                }
+            };
             renderer.putClientProperty("html.disable", Boolean.TRUE);
             table.setDefaultRenderer(Object.class, renderer);
             table.setDefaultRenderer(String.class, renderer);
@@ -557,6 +565,9 @@ public final class FazePanel extends JPanel {
             } else if (!font.isBold() && font.getSize2D() != BODY) {
                 comp.setFont(font.deriveFont(BODY));
             }
+        }
+        if (comp instanceof JTable table) {
+            compact(table.getTableHeader());
         }
         if (comp instanceof Container container) {
             for (Component child : container.getComponents()) {
@@ -606,6 +617,13 @@ public final class FazePanel extends JPanel {
             table.setGridColor(p.inset());
             table.getTableHeader().setBackground(p.inset());
             table.getTableHeader().setForeground(p.textSecondary());
+            table.getTableHeader().putClientProperty(HeaderFilters.ACCENT, p.accentText());
+            table.getTableHeader().putClientProperty(HeaderFilters.LINE, withAlpha(p.border(), 90));
+            if (SwingUtilities.getAncestorOfClass(JScrollPane.class, table) instanceof JScrollPane scroll) {
+                scroll.setBorder(BorderFactory.createLineBorder(withAlpha(p.border(), 90)));
+            }
+            // Swing attaches the header only once the table is displayed, so it is not reached as a child yet.
+            paint(table.getTableHeader(), p);
         } else if (comp instanceof JTextField || comp instanceof JTextArea) {
             comp.setBackground(p.surface());
             comp.setForeground(p.textPrimary());
@@ -613,7 +631,9 @@ public final class FazePanel extends JPanel {
             if (comp instanceof JTextField) {
                 comp.setBackground(p.inset());
                 if (Boolean.TRUE.equals(((JComponent) comp).getClientProperty(HeaderFilters.FILTER))) {
-                    ((JComponent) comp).setBorder(BorderFactory.createEmptyBorder(2, 4, 2, 4));
+                    comp.setBackground(p.surface());
+                    ((JComponent) comp).setBorder(BorderFactory.createCompoundBorder(
+                            BorderFactory.createLineBorder(p.accentText()), BorderFactory.createEmptyBorder(1, 5, 1, 20)));
                 } else {
                     ((JComponent) comp).setBorder(new Flat.RoundBorder(withAlpha(p.border(), 110),
                             p.surface(), 10, new Insets(12, 14, 12, 14),
@@ -625,6 +645,9 @@ public final class FazePanel extends JPanel {
             comp.setBackground(p.canvas());
             comp.setForeground(p.textPrimary());
         } else if (comp instanceof JLabel) {
+            comp.setForeground(p.textPrimary());
+        } else if (comp instanceof javax.swing.JCheckBox) {
+            comp.setBackground(p.canvas());
             comp.setForeground(p.textPrimary());
         }
         if (comp instanceof Container container) {
