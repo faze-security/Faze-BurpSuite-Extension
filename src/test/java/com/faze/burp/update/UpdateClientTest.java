@@ -37,11 +37,11 @@ class UpdateClientTest {
 
     @BeforeEach
     void start() throws IOException {
-        shaLine = UpdateClient.sha256(jar) + "  faze-burp-extension-1.0.1.jar\n";
+        shaLine = UpdateClient.sha256(jar) + "  faze-burp-extension-999.0.0.jar\n";
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         port = server.getAddress().getPort();
-        latestBody = releaseJson("1.0.1", jar.length);
-        versionBody = versionJson("1.0.1");
+        latestBody = releaseJson("999.0.0", jar.length);
+        versionBody = versionJson("999.0.0");
         server.createContext("/", ex -> {
             seenKey.set(ex.getRequestHeaders().getFirst("apikey"));
             String path = ex.getRequestURI().getPath();
@@ -86,7 +86,7 @@ class UpdateClientTest {
         UpdateClient client = client();
         UpdateClient.CheckResult newer = client.check();
         assertEquals(UpdateClient.Kind.AVAILABLE, newer.kind());
-        assertEquals("1.0.1", newer.offer().version().toString());
+        assertEquals("999.0.0", newer.offer().version().toString());
         assertEquals(null, seenKey.get());
 
         versionBody = versionJson("1.0.0");
@@ -109,7 +109,7 @@ class UpdateClientTest {
         UpdateClient client = client();
         UpdateClient.CheckResult result = client.check();
         assertEquals(UpdateClient.Kind.AVAILABLE, result.kind());
-        assertEquals("1.0.1", result.remote().toString());
+        assertEquals("999.0.0", result.remote().toString());
         assertEquals(null, result.offer());
         client.close();
     }
@@ -131,20 +131,20 @@ class UpdateClientTest {
         UpdateClient client = client();
         ReleaseOffer offer = client.check().offer();
         Path saved = client.download(offer, dir, dir.resolve("faze-burp-extension-1.0.0.jar"));
-        assertEquals("faze-burp-extension-1.0.1.jar", saved.getFileName().toString());
+        assertEquals("faze-burp-extension-999.0.0.jar", saved.getFileName().toString());
         assertTrue(Files.readAllBytes(saved).length > 0);
-        assertTrue(Files.readString(dir.resolve("faze-burp-extension-1.0.1.jar.sha256")).startsWith(UpdateClient.sha256(jar)));
+        assertTrue(Files.readString(dir.resolve("faze-burp-extension-999.0.0.jar.sha256")).startsWith(UpdateClient.sha256(jar)));
 
-        shaLine = "0".repeat(64) + "  faze-burp-extension-1.0.1.jar\n";
+        shaLine = "0".repeat(64) + "  faze-burp-extension-999.0.0.jar\n";
         Path other = dir.resolve("bad");
         assertThrows(UpdateClient.UpdateException.class, () -> client.download(offer, other, null));
-        assertFalse(Files.exists(other.resolve("faze-burp-extension-1.0.1.jar")));
+        assertFalse(Files.exists(other.resolve("faze-burp-extension-999.0.0.jar")));
         client.close();
     }
 
     @Test
     void redirectOffTheAllowlistIsRejected() throws Exception {
-        redirectTo = "https://evil.example/faze-burp-extension-1.0.1.jar";
+        redirectTo = "https://evil.example/faze-burp-extension-999.0.0.jar";
         UpdateClient client = client();
         ReleaseOffer offer = client.check().offer();
         UpdateClient.UpdateException error = assertThrows(UpdateClient.UpdateException.class,
@@ -163,10 +163,10 @@ class UpdateClientTest {
                 "https://api.github.com" + UpdateHosts.VERSION_PATH + "?ref=main"), true));
         assertFalse(UpdateHosts.allowed(URI.create("https://evil.example" + UpdateHosts.LATEST_PATH), true));
         assertFalse(UpdateHosts.allowed(URI.create(
-                "https://github.com/faze-security/Faze-BurpSuite-Extension/releases/download/v1.0.1/faze-burp-extension-1.0.1-dev.jar"),
+                "https://github.com/faze-security/Faze-BurpSuite-Extension/releases/download/v999.0.0/faze-burp-extension-999.0.0-dev.jar"),
                 false));
         assertTrue(UpdateHosts.allowed(URI.create(
-                "https://github.com/faze-security/Faze-BurpSuite-Extension/releases/download/v1.0.1/faze-burp-extension-1.0.1.jar"),
+                "https://github.com/faze-security/Faze-BurpSuite-Extension/releases/download/v999.0.0/faze-burp-extension-999.0.0.jar"),
                 false));
         assertTrue(UpdateHosts.isUpdateTraffic(
                 "https://api.github.com/repos/faze-security/Faze-BurpSuite-Extension/releases/latest"));
@@ -179,7 +179,7 @@ class UpdateClientTest {
 
     @Test
     void versionsCompareAndRejectLooseTags() {
-        assertTrue(ExtensionVersion.parse("v1.0.1").orElseThrow()
+        assertTrue(ExtensionVersion.parse("v999.0.0").orElseThrow()
                 .compareTo(ExtensionVersion.parse("1.0.0").orElseThrow()) > 0);
         assertTrue(ExtensionVersion.parse("1.2").isEmpty());
         assertTrue(ExtensionVersion.parse("1.0.0-dev").isEmpty());
@@ -187,7 +187,7 @@ class UpdateClientTest {
 
     @Test
     void releaseWithoutChecksumIsRejected() {
-        String json = releaseJson("1.0.1", 12).replace("faze-burp-extension-1.0.1.jar.sha256", "notes.txt");
+        String json = releaseJson("999.0.0", 12).replace("faze-burp-extension-999.0.0.jar.sha256", "notes.txt");
         assertThrows(UpdateClient.UpdateException.class, () -> UpdateClient.parseRelease(json, true));
     }
 
