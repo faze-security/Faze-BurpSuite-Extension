@@ -65,12 +65,12 @@ public final class UpdateChecker {
                     case NO_RELEASE -> {
                         offer = null;
                         publish(new View(State.NONE,
-                                "No VERSION file on the " + BuildInfo.updateBranch() + " branch.", null, null));
+                                "No published version was found.", null, null));
                     }
                     case UP_TO_DATE -> {
                         offer = null;
                         publish(new View(State.CURRENT,
-                                "Version " + BuildInfo.version() + " is up to date with " + BuildInfo.updateBranch() + ".",
+                                "Version " + BuildInfo.version() + " is the newest version.",
                                 null, null));
                     }
                     case AVAILABLE -> {

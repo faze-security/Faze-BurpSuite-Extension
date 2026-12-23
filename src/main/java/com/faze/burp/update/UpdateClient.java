@@ -81,11 +81,11 @@ public final class UpdateClient {
     }
 
     /**
-     * Reads {@code VERSION} from this JAR's branch. Production may also offer the matching
-     * GitHub release for download. Staging and dev only report the branch version.
+     * Production compares itself with the tag of the latest GitHub release and offers its JAR. Staging and
+     * dev have no releases, so they only report the {@code VERSION} file of their branch.
      */
     public CheckResult check() throws UpdateException {
-        HttpResult result = get(versionUri, true, MAX_METADATA_BYTES, 20);
+        HttpResult result = get(offerDownload ? latest : versionUri, true, MAX_METADATA_BYTES, 20);
         if (result.status == 404) {
             return new CheckResult(Kind.NO_RELEASE, null, null);
         }
@@ -94,26 +94,14 @@ public final class UpdateClient {
                     ? "GitHub refused the update check. Try again later."
                     : "Update check failed (HTTP " + result.status + ").");
         }
-        ExtensionVersion remote = parseVersionFile(new String(result.body, StandardCharsets.UTF_8));
+        String body = new String(result.body, StandardCharsets.UTF_8);
+        ReleaseOffer offer = offerDownload ? parseRelease(body, loopbackHttp) : null;
+        ExtensionVersion remote = offer != null ? offer.version() : parseVersionFile(body);
         ExtensionVersion current = ExtensionVersion.parse(BuildInfo.version()).orElse(new ExtensionVersion(0, 0, 0));
         if (remote.compareTo(current) <= 0) {
             return new CheckResult(Kind.UP_TO_DATE, remote, null);
         }
-        return new CheckResult(Kind.AVAILABLE, remote, offerDownload ? releaseFor(remote) : null);
-    }
-
-    /** A release is offered only when its tag matches the newer branch version. */
-    private ReleaseOffer releaseFor(ExtensionVersion remote) {
-        try {
-            HttpResult result = get(latest, true, MAX_METADATA_BYTES, 20);
-            if (result.status != 200) {
-                return null;
-            }
-            ReleaseOffer offer = parseRelease(new String(result.body, StandardCharsets.UTF_8), loopbackHttp);
-            return offer.version().equals(remote) ? offer : null;
-        } catch (UpdateException e) {
-            return null;
-        }
+        return new CheckResult(Kind.AVAILABLE, remote, offer);
     }
 
     static ExtensionVersion parseVersionFile(String json) throws UpdateException {

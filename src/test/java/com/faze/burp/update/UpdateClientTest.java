@@ -96,21 +96,20 @@ class UpdateClientTest {
     }
 
     @Test
-    void missingVersionFileIsReportedWithoutAnOffer() throws Exception {
-        versionStatus = 404;
+    void missingReleaseIsReportedWithoutAnOffer() throws Exception {
+        latestStatus = 404;
         UpdateClient client = client();
         assertEquals(UpdateClient.Kind.NO_RELEASE, client.check().kind());
         client.close();
     }
 
     @Test
-    void newerBranchVersionWithoutAReleaseHasNoDownload() throws Exception {
-        latestStatus = 404;
+    void productionFollowsTheReleaseTagAndIgnoresTheVersionFile() throws Exception {
+        versionBody = versionJson("1.0.0");
         UpdateClient client = client();
         UpdateClient.CheckResult result = client.check();
         assertEquals(UpdateClient.Kind.AVAILABLE, result.kind());
-        assertEquals("999.0.0", result.remote().toString());
-        assertEquals(null, result.offer());
+        assertEquals("999.0.0", result.offer().version().toString());
         client.close();
     }
 

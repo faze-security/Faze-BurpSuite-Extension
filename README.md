@@ -4,7 +4,7 @@ Native Java 21 / Montoya Burp Suite extension. One installable JAR. The existing
 
 ## Status
 
-- **Extension:** built and unit-tested (`build/libs/faze-burp-extension-1.0.1.jar`). Not yet loaded in a real Burp instance or run against staging.
+- **Extension:** built and unit-tested (`build/libs/faze-burp-extension-1.0.2.jar`). Not yet loaded in a real Burp instance or run against staging.
 - **Backend:** the `BurpGetSession`, `BurpUploadTraffic` and `BurpGetBatchStatus` functions are implemented and tested on `Finder-host` branch `feature/burp-capture`, **uncommitted and not deployed**.
 
 See [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) for what was verified and what is still blocked.
@@ -21,24 +21,24 @@ See [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) for what was verified and what 
 - Bounded in-memory queue (no disk spool), batched upload with per-record acknowledgement and retries using the same ids.
 - Traffic, Assets and About views. Light / Dark / System appearance.
 - Viewers can log in, but capture stays disabled (Editor role required).
-- The extension checks the `VERSION` file on startup and after each successful login. A production JAR reads `master`, a staging JAR reads `staging`, and a dev JAR reads `dev`. When a newer version exists, the top of the FAZE tab shows it with an update button; otherwise there is no button. Only the production JAR offers a download, and only when a GitHub release matches that version. Download asks first, checks the published SHA-256, and saves the production JAR beside the current one. The running extension is not replaced; load the new JAR in Burp.
+- The extension checks for a newer version on startup and after each successful login. A production JAR compares itself with the tag of the latest GitHub release; a staging or dev JAR reads the `VERSION` file on its branch. When a newer version exists, the top of the FAZE tab shows it with an update button; otherwise there is no button. Only the production JAR offers a download. Download asks first, checks the published SHA-256, and saves the production JAR beside the current one. The running extension is not replaced; load the new JAR in Burp.
 
 The extension never blocks, modifies, replays or re-sends the assessed application's traffic.
 
 ## Build
 
-Requires JDK 21 (Temurin 21 is installed at `C:\Program Files\Eclipse Adoptium\jdk-21.0.13.10002-hotspot`).
+Requires JDK 21 (Temurin 21 is installed at `C:\Program Files\Eclipse Adoptium\jdk-21.0.23.10002-hotspot`).
 
 ```powershell
-$env:JAVA_HOME = "C:\Program Files\Eclipse Adoptium\jdk-21.0.13.10002-hotspot"
+$env:JAVA_HOME = "C:\Program Files\Eclipse Adoptium\jdk-21.0.23.10002-hotspot"
 .\gradlew.bat build
 ```
 
-Output: `build/libs/faze-burp-extension-1.0.1.jar` and its `.sha256`. Compilation uses `-Xlint:all -Werror`.
+Output: `build/libs/faze-burp-extension-1.0.2.jar` and its `.sha256`. Compilation uses `-Xlint:all -Werror`.
 
 ## Install in Burp
 
-Burp → **Extensions** → **Installed** → **Add** → type **Java** → select the JAR. A **FAZE** tab appears. The production JAR always uses `https://api.faze.security` and shows no URL field, so users cannot redirect their credentials; any stored URL preference is ignored. Build staging with `.\gradlew.bat jar -Pchannel=staging` (`build/libs/faze-burp-extension-1.0.1-staging.jar`). That JAR stays locked to the official API and checks the `staging` branch. For local testing only, build `.\gradlew.bat jar -Pchannel=dev` (`build/libs/faze-burp-extension-1.0.1-dev.jar`), whose login form has an editable URL (plain `http` only for `localhost`/`127.0.0.1`) and which checks the `dev` branch. Never distribute the `-dev` JAR.
+Burp → **Extensions** → **Installed** → **Add** → type **Java** → select the JAR. A **FAZE** tab appears. The production JAR always uses `https://api.faze.security` and shows no URL field, so users cannot redirect their credentials; any stored URL preference is ignored. Build staging with `.\gradlew.bat jar -Pchannel=staging` (`build/libs/faze-burp-extension-1.0.2-staging.jar`). That JAR stays locked to the official API and checks the `staging` branch. For local testing only, build `.\gradlew.bat jar -Pchannel=dev` (`build/libs/faze-burp-extension-1.0.2-dev.jar`), whose login form has an editable URL (plain `http` only for `localhost`/`127.0.0.1`) and which checks the `dev` branch. Never distribute the `-dev` JAR.
 
 ## Layout
 

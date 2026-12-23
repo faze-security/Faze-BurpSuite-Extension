@@ -458,25 +458,25 @@ HTTP 403 or 429. The tab says GitHub refused the update check.
 ### Example 6 — download the checksum
 
 ```http
-GET /faze-security/Faze-BurpSuite-Extension/releases/download/v1.0.1/faze-burp-extension-1.0.1.jar.sha256 HTTP/1.1
+GET /faze-security/Faze-BurpSuite-Extension/releases/download/v1.0.2/faze-burp-extension-1.0.2.jar.sha256 HTTP/1.1
 Host: github.com
 ```
 
 ### Example 7 — download the JAR
 
 ```http
-GET /faze-security/Faze-BurpSuite-Extension/releases/download/v1.0.1/faze-burp-extension-1.0.1.jar HTTP/1.1
+GET /faze-security/Faze-BurpSuite-Extension/releases/download/v1.0.2/faze-burp-extension-1.0.2.jar HTTP/1.1
 Host: github.com
 ```
 
 ### Example 8 — tag without the `v` prefix
 
 ```http
-GET /faze-security/Faze-BurpSuite-Extension/releases/download/1.0.1/faze-burp-extension-1.0.1.jar HTTP/1.1
+GET /faze-security/Faze-BurpSuite-Extension/releases/download/1.0.2/faze-burp-extension-1.0.2.jar HTTP/1.1
 Host: github.com
 ```
 
-The client accepts this only when the release tag parses as `1.0.1`.
+The client accepts this only when the release tag parses as `1.0.2`.
 
 ### Example 9 — redirect to the current asset host
 

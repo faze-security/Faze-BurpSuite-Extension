@@ -5,10 +5,12 @@ import javax.swing.Icon;
 import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
+import javax.swing.JTabbedPane;
 import javax.swing.JToggleButton;
 import javax.swing.border.AbstractBorder;
 import javax.swing.border.EmptyBorder;
 import javax.swing.plaf.basic.BasicButtonUI;
+import javax.swing.plaf.basic.BasicTabbedPaneUI;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Cursor;
@@ -117,6 +119,103 @@ final class Flat {
         }
     }
 
+    /**
+     * Tabs in the FAZE palette. Burp's own look takes the selected tab's colours from Burp's theme, which
+     * may differ from the theme chosen in FAZE.
+     */
+    static final class Tabs extends JTabbedPane {
+        static final String SELECTED = "faze.selected";
+
+        Tabs() {
+            setOpaque(true);
+        }
+
+        @Override
+        public void updateUI() {
+            setUI(new TabsUi());
+        }
+    }
+
+    private static final class TabsUi extends BasicTabbedPaneUI {
+        private Color color(String key, Color fallback) {
+            return tabPane.getClientProperty(key) instanceof Color c ? c : fallback;
+        }
+
+        @Override
+        protected Insets getTabInsets(int placement, int index) {
+            return new Insets(7, 16, 8, 16);
+        }
+
+        @Override
+        protected Insets getSelectedTabPadInsets(int placement) {
+            return new Insets(0, 0, 0, 0);
+        }
+
+        @Override
+        protected Insets getTabAreaInsets(int placement) {
+            return new Insets(0, 8, 0, 8);
+        }
+
+        @Override
+        protected Insets getContentBorderInsets(int placement) {
+            return new Insets(1, 0, 0, 0);
+        }
+
+        @Override
+        protected int getTabLabelShiftX(int placement, int index, boolean selected) {
+            return 0;
+        }
+
+        @Override
+        protected int getTabLabelShiftY(int placement, int index, boolean selected) {
+            return 0;
+        }
+
+        @Override
+        protected void setRolloverTab(int index) {
+            if (index != getRolloverTab()) {
+                super.setRolloverTab(index);
+                tabPane.repaint();
+            }
+        }
+
+        @Override
+        protected void paintTabBackground(Graphics g, int placement, int index, int x, int y, int w, int h,
+                                          boolean selected) {
+            if (selected || index == getRolloverTab()) {
+                g.setColor(color(Tabs.SELECTED, tabPane.getBackground()));
+                g.fillRect(x, y, w, h);
+            }
+            if (selected) {
+                g.setColor(color(HeaderFilters.ACCENT, tabPane.getForeground()));
+                g.fillRect(x, y + h - 3, w, 3);
+            }
+        }
+
+        @Override
+        protected void paintTabBorder(Graphics g, int placement, int index, int x, int y, int w, int h,
+                                      boolean selected) {
+            // the fill and the accent line are the whole tab
+        }
+
+        @Override
+        protected void paintFocusIndicator(Graphics g, int placement, Rectangle[] rects, int index,
+                                           Rectangle iconRect, Rectangle textRect, boolean selected) {
+            if (selected && tabPane.hasFocus()) {
+                Rectangle r = rects[index];
+                g.setColor(color(HeaderFilters.ACCENT, tabPane.getForeground()));
+                g.drawRect(r.x + 3, r.y + 3, r.width - 7, r.height - 10);
+            }
+        }
+
+        @Override
+        protected void paintContentBorder(Graphics g, int placement, int selectedIndex) {
+            int y = calculateTabAreaHeight(placement, runCount, maxTabHeight);
+            g.setColor(color(HeaderFilters.LINE, tabPane.getForeground()));
+            g.fillRect(0, y, tabPane.getWidth(), 1);
+        }
+    }
+
     /** A status label with a rounded background. */
     static final class Pill extends JLabel {
         Pill(String text) {
@@ -178,6 +277,46 @@ final class Flat {
         @Override
         public Insets getBorderInsets(Component c) {
             return new Insets(pad.top, pad.left, pad.bottom, pad.right);
+        }
+    }
+
+    /** Checkbox mark in the FAZE palette; the stock one follows Burp's theme. */
+    static final class CheckIcon implements Icon {
+        private static final int SIZE = 16;
+
+        @Override
+        public void paintIcon(Component c, Graphics g, int x, int y) {
+            Color accent = ((JComponent) c).getClientProperty(HeaderFilters.ACCENT) instanceof Color a
+                    ? a : c.getForeground();
+            boolean on = ((AbstractButton) c).isSelected();
+            Graphics2D g2 = (Graphics2D) g.create();
+            quality(g2);
+            g2.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
+            g2.setStroke(new java.awt.BasicStroke(1.4f));
+            RoundRectangle2D box = new RoundRectangle2D.Double(x + 1, y + 1, SIZE - 2, SIZE - 2, 5, 5);
+            g2.setColor(on || c.hasFocus() ? accent : mix(c.getForeground(), c.getBackground(), 0.5));
+            if (on) {
+                g2.fill(box);
+            }
+            g2.draw(box);
+            if (on) {
+                g2.setColor(c.getBackground());
+                g2.setStroke(new java.awt.BasicStroke(1.8f, java.awt.BasicStroke.CAP_ROUND,
+                        java.awt.BasicStroke.JOIN_ROUND));
+                g2.draw(new Line2D.Double(x + 4.5, y + 8.2, x + 7, y + 10.8));
+                g2.draw(new Line2D.Double(x + 7, y + 10.8, x + 11.6, y + 5.4));
+            }
+            g2.dispose();
+        }
+
+        @Override
+        public int getIconWidth() {
+            return SIZE;
+        }
+
+        @Override
+        public int getIconHeight() {
+            return SIZE;
         }
     }
 

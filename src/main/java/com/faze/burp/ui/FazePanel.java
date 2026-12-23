@@ -23,7 +23,6 @@ import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
-import javax.swing.JOptionPane;
 import javax.swing.JPasswordField;
 import javax.swing.JScrollPane;
 import javax.swing.JTabbedPane;
@@ -301,6 +300,8 @@ public final class FazePanel extends JPanel {
         top.add(Box.createHorizontalStrut(16));
         top.add(secondary(countersLabel));
         top.add(Box.createHorizontalGlue());
+        webSocketBox.setIcon(new Flat.CheckIcon());
+        webSocketBox.setFocusPainted(false);
         webSocketBox.setSelected(webSockets.get());
         webSocketBox.setToolTipText("Also capture Proxy WebSocket messages (in-scope hosts only)");
         webSocketBox.addActionListener(e -> {
@@ -318,7 +319,7 @@ public final class FazePanel extends JPanel {
         top.add(logoutButton);
         main.add(top, BorderLayout.NORTH);
 
-        JTabbedPane tabs = new JTabbedPane();
+        JTabbedPane tabs = new Flat.Tabs();
         JTable traffic = plainText(new JTable(trafficModel));
         traffic.setRowHeight(26);
         traffic.setShowVerticalLines(false);
@@ -477,8 +478,7 @@ public final class FazePanel extends JPanel {
         checkUpdateButton.setEnabled(!busy);
         showUpdateButton(view);
         if (view.state() == UpdateChecker.State.SAVED && view.saved() != null) {
-            JOptionPane.showMessageDialog(this, view.message() + "\n" + view.saved(),
-                    "FAZE update", JOptionPane.INFORMATION_MESSAGE);
+            Dialogs.info(this, theme.palette(), "FAZE update", view.message() + "\n" + view.saved());
         }
     }
 
@@ -499,18 +499,15 @@ public final class FazePanel extends JPanel {
     private void confirmDownload() {
         ReleaseOffer offer = offered;
         if (offer == null) {
-            JOptionPane.showMessageDialog(this, updateLabel.getText() + "\n"
-                            + (BuildInfo.releaseDownloadAllowed() ? "Try again later."
-                            : "Build the new JAR from the " + BuildInfo.updateBranch() + " branch and load it in Extensions."),
-                    "FAZE update", JOptionPane.INFORMATION_MESSAGE);
+            Dialogs.info(this, theme.palette(), "FAZE update", updateLabel.getText() + "\n"
+                    + "Build the new JAR from the " + BuildInfo.updateBranch() + " branch and load it in Extensions.");
             return;
         }
-        int answer = JOptionPane.showConfirmDialog(this,
+        boolean download = Dialogs.confirm(this, theme.palette(), "Download update",
                 "Download FAZE " + offer.version() + "?\n"
                         + "The JAR is checked against the published SHA-256 and saved next to the current extension.\n"
-                        + "This extension keeps running until you load the new JAR.",
-                "Download update", JOptionPane.OK_CANCEL_OPTION, JOptionPane.QUESTION_MESSAGE);
-        if (answer == JOptionPane.OK_OPTION) {
+                        + "This extension keeps running until you load the new JAR.", "Download");
+        if (download) {
             updates.download();
         }
     }
@@ -572,9 +569,13 @@ public final class FazePanel extends JPanel {
     }
 
     private void applyPalette(Palette p) {
-        paint(this, p);
-        compact(this);
+        style(this, p);
         repaint();
+    }
+
+    static void style(Component comp, Palette p) {
+        paint(comp, p);
+        compact(comp);
     }
 
     /** Readable type: 13 pt body, bold only for headings and buttons. */
@@ -668,9 +669,15 @@ public final class FazePanel extends JPanel {
                 || comp instanceof javax.swing.JViewport) {
             comp.setBackground(p.canvas());
             comp.setForeground(p.textPrimary());
+            if (comp instanceof Flat.Tabs tabs) {
+                tabs.putClientProperty(Flat.Tabs.SELECTED, p.selected());
+                tabs.putClientProperty(HeaderFilters.ACCENT, p.accentText());
+                tabs.putClientProperty(HeaderFilters.LINE, withAlpha(p.border(), 90));
+            }
         } else if (comp instanceof JLabel) {
             comp.setForeground(p.textPrimary());
-        } else if (comp instanceof javax.swing.JCheckBox) {
+        } else if (comp instanceof javax.swing.JCheckBox box) {
+            box.putClientProperty(HeaderFilters.ACCENT, p.accentText());
             comp.setBackground(p.canvas());
             comp.setForeground(p.textPrimary());
         }

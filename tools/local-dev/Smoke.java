@@ -17,7 +17,7 @@ import java.util.UUID;
 
 /**
  * Headless end-to-end check of the built JAR against tools/local-dev/local_faze.py.
- * Usage: java -cp build/libs/faze-burp-extension-1.0.1.jar tools/local-dev/Smoke.java URL API_KEY CLIENT_TOKEN ART_UUID
+ * Usage: java -cp build/libs/faze-burp-extension-1.0.2.jar tools/local-dev/Smoke.java URL API_KEY CLIENT_TOKEN ART_UUID
  */
 public class Smoke {
     public static void main(String[] a) throws Exception {
