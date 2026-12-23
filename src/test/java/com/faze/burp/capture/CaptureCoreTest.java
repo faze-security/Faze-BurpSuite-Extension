@@ -28,7 +28,6 @@ class CaptureCoreTest {
     static final String IN = "https://app.example.com/api/users";
     static final byte[] REQ = "GET /api/users HTTP/1.1\r\nHost: app.example.com\r\nCookie: s=SECRET\r\n\r\n"
             .getBytes(StandardCharsets.ISO_8859_1);
-    static final byte[] RESP = "HTTP/1.1 200 OK\r\nSet-Cookie: s=SECRET\r\n\r\n{}".getBytes(StandardCharsets.ISO_8859_1);
 
     MutableClock clock;
     MemoryBudget budget;
@@ -152,11 +151,11 @@ class CaptureCoreTest {
     @Test
     void sameParameterNamesAreQueuedOnceEvenWhenValuesDiffer() throws Exception {
         request(1, ToolType.PROXY, "https://app.example.com/?v=1");
-        core.onResponse(1, 200, () -> RESP);
+        core.onResponse(1, 200);
         request(2, ToolType.REPEATER, "https://app.example.com/?v=2");
-        core.onResponse(2, 200, () -> "HTTP/1.1 200 OK\r\n\r\n{\"changed\":true}".getBytes(StandardCharsets.ISO_8859_1));
+        core.onResponse(2, 200);
         request(3, ToolType.PROXY, "https://app.example.com/?v=3&x=1");
-        core.onResponse(3, 200, () -> RESP);
+        core.onResponse(3, 200);
         assertEquals(2, queue.size());
         assertEquals(1, log.duplicates());
         assertEquals(2, log.queued());
@@ -169,9 +168,9 @@ class CaptureCoreTest {
         byte[] second = "POST /login HTTP/1.1\r\nHost: app.example.com\r\nContent-Type: application/x-www-form-urlencoded\r\n\r\nuser=bob"
                 .getBytes(StandardCharsets.ISO_8859_1);
         core.onRequest(1, ToolType.PROXY, () -> "https://app.example.com/login", () -> "POST", () -> first);
-        core.onResponse(1, 200, () -> RESP);
+        core.onResponse(1, 200);
         core.onRequest(2, ToolType.PROXY, () -> "https://app.example.com/login", () -> "POST", () -> second);
-        core.onResponse(2, 401, () -> RESP);
+        core.onResponse(2, 401);
         assertEquals(1, queue.size());
         assertEquals(1, log.duplicates());
     }
@@ -186,7 +185,7 @@ class CaptureCoreTest {
     @Test
     void queryStringSecretsAreRedactedInTheRecordUrl() throws Exception {
         request(1, ToolType.PROXY, IN + "?token=abc&page=2");
-        core.onResponse(1, 200, () -> RESP);
+        core.onResponse(1, 200);
         CaptureRecord r = queue.takeBatch(10, 1 << 20, 10).get(0);
         assertEquals(IN + "?token=REDACTED&page=2", r.url());
     }
@@ -207,7 +206,7 @@ class CaptureCoreTest {
     void recordsFromAnEarlierSessionAreNotQueued() {
         request(1, ToolType.PROXY, IN);
         generation.incrementAndGet();
-        core.onResponse(1, 200, () -> RESP);
+        core.onResponse(1, 200);
         core.flushPending();
         assertEquals(0, queue.size());
     }
@@ -216,15 +215,15 @@ class CaptureCoreTest {
     void queueOverflowIsLogged() {
         for (int i = 0; i < CaptureQueue.MAX_RECORDS + 2; i++) {
             request(i, ToolType.PROXY, IN + "/" + i);
-            core.onResponse(i, 200, () -> RESP);
+            core.onResponse(i, 200);
         }
         assertEquals(2, log.dropped());
     }
 
     @Test
-    void pairsRequestAndResponseByMessageIdAndRedacts() throws Exception {
+    void pairsStatusCodeByMessageIdRedactsAndSendsNoResponse() throws Exception {
         request(7, ToolType.PROXY, IN);
-        core.onResponse(7, 200, () -> copy(RESP));
+        core.onResponse(7, 200);
         List<CaptureRecord> batch = queue.takeBatch(10, 1 << 20, 10);
         assertEquals(1, batch.size());
         CaptureRecord r = batch.get(0);
@@ -232,7 +231,8 @@ class CaptureCoreTest {
         assertEquals(200, r.statusCode());
         assertEquals(101, r.assetId());
         assertFalse(new String(r.request(), StandardCharsets.ISO_8859_1).contains("SECRET"));
-        assertFalse(new String(r.response(), StandardCharsets.ISO_8859_1).contains("SECRET"));
+        assertEquals(0, r.response().length);
+        assertFalse(r.responseTruncated());
         assertEquals(0, pairing.size());
     }
 
@@ -311,9 +311,9 @@ class CaptureCoreTest {
     @Test
     void parameterNamesThatContainCommasStayDistinct() {
         request(1, ToolType.PROXY, "https://app.example.com/?a,b=1");
-        core.onResponse(1, 200, () -> RESP);
+        core.onResponse(1, 200);
         request(2, ToolType.PROXY, "https://app.example.com/?a=1&b=2");
-        core.onResponse(2, 200, () -> RESP);
+        core.onResponse(2, 200);
         assertEquals(2, queue.size());
         assertEquals(0, log.duplicates());
     }
@@ -322,13 +322,13 @@ class CaptureCoreTest {
     void evictedShapeCanBeCapturedAgain() {
         for (int i = 0; i < CaptureQueue.MAX_RECORDS; i++) {
             request(i + 1, ToolType.PROXY, "https://app.example.com/p" + i);
-            core.onResponse(i + 1, 200, () -> RESP);
+            core.onResponse(i + 1, 200);
         }
         request(10_000, ToolType.PROXY, "https://app.example.com/new");
-        core.onResponse(10_000, 200, () -> RESP);
+        core.onResponse(10_000, 200);
         assertEquals(CaptureQueue.MAX_RECORDS, queue.size());
         request(10_001, ToolType.PROXY, "https://app.example.com/p0");
-        core.onResponse(10_001, 200, () -> RESP);
+        core.onResponse(10_001, 200);
         assertEquals(0, log.duplicates());
         assertEquals(CaptureQueue.MAX_RECORDS, queue.size());
     }
@@ -339,7 +339,7 @@ class CaptureCoreTest {
         byte[] body = ("POST /json HTTP/1.1\r\nHost: app.example.com\r\nContent-Type: application/json\r\n\r\n" + deep)
                 .getBytes(StandardCharsets.ISO_8859_1);
         core.onRequest(1, ToolType.PROXY, () -> "https://app.example.com/json", () -> "POST", () -> body);
-        core.onResponse(1, 200, () -> RESP);
+        core.onResponse(1, 200);
         assertEquals(1, queue.size());
     }
 
@@ -367,7 +367,7 @@ class CaptureCoreTest {
 
     @Test
     void responseWithoutCapturedRequestIsIgnored() {
-        core.onResponse(99, 200, () -> copy(RESP));
+        core.onResponse(99, 200);
         assertEquals(0, queue.size());
         assertEquals(0, copies.get());
     }

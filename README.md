@@ -16,6 +16,7 @@ See [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) for what was verified and what 
 - Capture starts automatically after an Editor logs in; one Capture ON/OFF switch stops and restarts it. Passive capture of Proxy, Repeater and Scanner only. **Intruder and every other tool are always ignored.**
 - Proxy WebSocket messages (both directions) are captured too while the **Capture WebSocket** box is ticked (default on). Each message is uploaded as a `WEBSOCKET` record for the upgrade URL (`ws`/`wss` treated as `http`/`https`), with the direction in a header and the payload as the body, so the existing schema, scope, exclude and redaction rules apply unchanged. Messages are only observed, never intercepted, edited or dropped. Repeater/Scanner WebSocket messages are not covered by Burp's proxy hook.
 - A request already captured in this login is not uploaded again when only query or body values change, the same rule Finder uses for forms (`?v=1` and `?v=2` are one request). A different path, method, or parameter name is kept.
+- Only the request and the response status code are uploaded. HTTP response headers and bodies are never read; `response_b64` is always empty.
 - Sensitive headers (Cookie, Authorization, API-key style headers, ...) are removed before anything is queued; the server removes them again.
 - Bounded in-memory queue (no disk spool), batched upload with per-record acknowledgement and retries using the same ids.
 - Traffic, Assets and About views. Light / Dark / System appearance.

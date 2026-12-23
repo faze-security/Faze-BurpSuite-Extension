@@ -236,26 +236,23 @@ The refresh request was already sent. Logout sends no request. If the refresh re
 
 Body fields: `client_token`, `uuid`, and `batch`. `batch` is a JSON string, not a nested object. The decoded batch has `schema_version` 1, a `batch_id`, and 1 to 100 records. The extension sends at most 512 KiB per batch and at most one batch per second, with a burst of 2.
 
-Each record contains `capture_id`, `source`, `method`, `url`, `status_code`, `request_b64`, `response_b64`, `request_truncated`, `response_truncated`, and `captured_at`. Sources are `PROXY`, `REPEATER`, and `SCANNER`. A WebSocket message uses method `WEBSOCKET` and an `https` upgrade URL. Cookie and Authorization headers are already removed from the stored bytes. Sensitive query values are already `REDACTED`.
+Each record contains `capture_id`, `source`, `method`, `url`, `status_code`, `request_b64`, `response_b64`, `request_truncated`, `response_truncated`, and `captured_at`. The extension never uploads the HTTP response: `response_b64` is always empty and `response_truncated` is always false; only `status_code` comes from the response. Sources are `PROXY`, `REPEATER`, and `SCANNER`. A WebSocket message uses method `WEBSOCKET` and an `https` upgrade URL. Cookie and Authorization headers are already removed from the stored bytes. Sensitive query values are already `REDACTED`.
 
 Decoded record bytes used below:
 
 | Name | Base64 |
 | --- | --- |
 | GET `/api/users` | `R0VUIC9hcGkvdXNlcnMgSFRUUC8xLjENCkhvc3Q6IGFwcC5leGFtcGxlLmNvbQ0KQWNjZXB0OiBhcHBsaWNhdGlvbi9qc29uDQoNCg==` |
-| 200 JSON | `SFRUUC8xLjEgMjAwIE9LDQpDb250ZW50LVR5cGU6IGFwcGxpY2F0aW9uL2pzb24NCg0KeyJpZCI6MX0=` |
 | POST `/login` `user=alice` | `UE9TVCAvbG9naW4gSFRUUC8xLjENCkhvc3Q6IGFwcC5leGFtcGxlLmNvbQ0KQ29udGVudC1UeXBlOiBhcHBsaWNhdGlvbi94LXd3dy1mb3JtLXVybGVuY29kZWQNCg0KdXNlcj1hbGljZQ==` |
-| 401 JSON | `SFRUUC8xLjEgNDAxIFVuYXV0aG9yaXplZA0KQ29udGVudC1UeXBlOiBhcHBsaWNhdGlvbi9qc29uDQoNCnsiZXJyb3IiOiJkZW5pZWQifQ==` |
 | GET `/search?q=test` | `R0VUIC9zZWFyY2g/cT10ZXN0IEhUVFAvMS4xDQpIb3N0OiBhcHAuZXhhbXBsZS5jb20NCg0K` |
-| 404 | `SFRUUC8xLjEgNDA0IE5vdCBGb3VuZA0KDQptaXNzaW5n` |
 | WebSocket client ping | `V0VCU09DS0VUIC9zb2NrZXQgSFRUUC8xLjENCkhvc3Q6IGFwcC5leGFtcGxlLmNvbQ0KWC1GYXplLVdzLURpcmVjdGlvbjogY2xpZW50X3RvX3NlcnZlcg0KWC1GYXplLVdzLUZyYW1lOiB0ZXh0DQoNCnsib3AiOiJwaW5nIn0=` |
 | WebSocket server pong | `V0VCU09DS0VUIC9zb2NrZXQgSFRUUC8xLjENCkhvc3Q6IGFwcC5leGFtcGxlLmNvbQ0KWC1GYXplLVdzLURpcmVjdGlvbjogc2VydmVyX3RvX2NsaWVudA0KWC1GYXplLVdzLUZyYW1lOiB0ZXh0DQoNCnsib3AiOiJwb25nIn0=` |
 | GET `/cb?token=REDACTED` | `R0VUIC9jYj90b2tlbj1SRURBQ1RFRCBIVFRQLzEuMQ0KSG9zdDogYXBwLmV4YW1wbGUuY29tDQoNCg==` |
 
-### Example 1 — Proxy GET with a response
+### Example 1 — Proxy GET
 
 ```json
-{"batch":"{\"schema_version\":1,\"batch_id\":\"batch-0001-aaaa\",\"records\":[{\"capture_id\":\"cap-0001-aaaa\",\"source\":\"PROXY\",\"method\":\"GET\",\"url\":\"https://app.example.com/api/users\",\"status_code\":200,\"request_b64\":\"R0VUIC9hcGkvdXNlcnMgSFRUUC8xLjENCkhvc3Q6IGFwcC5leGFtcGxlLmNvbQ0KQWNjZXB0OiBhcHBsaWNhdGlvbi9qc29uDQoNCg==\",\"response_b64\":\"SFRUUC8xLjEgMjAwIE9LDQpDb250ZW50LVR5cGU6IGFwcGxpY2F0aW9uL2pzb24NCg0KeyJpZCI6MX0=\",\"request_truncated\":false,\"response_truncated\":false,\"captured_at\":\"2026-12-20T12:00:00Z\"}]}","client_token":"demotoken1","uuid":"3f2b8c1e-9d4a-4b7e-8f21-6a0c5d9e1b37"}
+{"batch":"{\"schema_version\":1,\"batch_id\":\"batch-0001-aaaa\",\"records\":[{\"capture_id\":\"cap-0001-aaaa\",\"source\":\"PROXY\",\"method\":\"GET\",\"url\":\"https://app.example.com/api/users\",\"status_code\":200,\"request_b64\":\"R0VUIC9hcGkvdXNlcnMgSFRUUC8xLjENCkhvc3Q6IGFwcC5leGFtcGxlLmNvbQ0KQWNjZXB0OiBhcHBsaWNhdGlvbi9qc29uDQoNCg==\",\"response_b64\":\"\",\"request_truncated\":false,\"response_truncated\":false,\"captured_at\":\"2026-12-20T12:00:00Z\"}]}","client_token":"demotoken1","uuid":"3f2b8c1e-9d4a-4b7e-8f21-6a0c5d9e1b37"}
 ```
 
 ```json
@@ -267,26 +264,26 @@ Decoded record bytes used below:
 Decoded record:
 
 ```json
-{"capture_id":"cap-0002-bbbb","source":"REPEATER","method":"POST","url":"https://app.example.com/login","status_code":401,"request_b64":"UE9TVCAvbG9naW4gSFRUUC8xLjENCkhvc3Q6IGFwcC5leGFtcGxlLmNvbQ0KQ29udGVudC1UeXBlOiBhcHBsaWNhdGlvbi94LXd3dy1mb3JtLXVybGVuY29kZWQNCg0KdXNlcj1hbGljZQ==","response_b64":"SFRUUC8xLjEgNDAxIFVuYXV0aG9yaXplZA0KQ29udGVudC1UeXBlOiBhcHBsaWNhdGlvbi9qc29uDQoNCnsiZXJyb3IiOiJkZW5pZWQifQ==","request_truncated":false,"response_truncated":false,"captured_at":"2026-12-20T12:00:01Z"}
+{"capture_id":"cap-0002-bbbb","source":"REPEATER","method":"POST","url":"https://app.example.com/login","status_code":401,"request_b64":"UE9TVCAvbG9naW4gSFRUUC8xLjENCkhvc3Q6IGFwcC5leGFtcGxlLmNvbQ0KQ29udGVudC1UeXBlOiBhcHBsaWNhdGlvbi94LXd3dy1mb3JtLXVybGVuY29kZWQNCg0KdXNlcj1hbGljZQ==","response_b64":"","request_truncated":false,"response_truncated":false,"captured_at":"2026-12-20T12:00:01Z"}
 ```
 
 ### Example 3 — Scanner request that returned 404
 
 ```json
-{"capture_id":"cap-0003-cccc","source":"SCANNER","method":"GET","url":"https://app.example.com/search?q=test","status_code":404,"request_b64":"R0VUIC9zZWFyY2g/cT10ZXN0IEhUVFAvMS4xDQpIb3N0OiBhcHAuZXhhbXBsZS5jb20NCg0K","response_b64":"SFRUUC8xLjEgNDA0IE5vdCBGb3VuZA0KDQptaXNzaW5n","request_truncated":false,"response_truncated":false,"captured_at":"2026-12-20T12:00:02Z"}
+{"capture_id":"cap-0003-cccc","source":"SCANNER","method":"GET","url":"https://app.example.com/search?q=test","status_code":404,"request_b64":"R0VUIC9zZWFyY2g/cT10ZXN0IEhUVFAvMS4xDQpIb3N0OiBhcHAuZXhhbXBsZS5jb20NCg0K","response_b64":"","request_truncated":false,"response_truncated":false,"captured_at":"2026-12-20T12:00:02Z"}
 ```
 
 ### Example 4 — request with no response
 
-`status_code` is `0`, `response_b64` is empty, and both truncation flags are false. This is sent when the response never arrives before the pairing timeout.
+`status_code` is `0`. This is sent when the response never arrives before the pairing timeout.
 
 ```json
 {"capture_id":"cap-0004-dddd","source":"PROXY","method":"GET","url":"https://app.example.com/api/users","status_code":0,"request_b64":"R0VUIC9hcGkvdXNlcnMgSFRUUC8xLjENCkhvc3Q6IGFwcC5leGFtcGxlLmNvbQ0KQWNjZXB0OiBhcHBsaWNhdGlvbi9qc29uDQoNCg==","response_b64":"","request_truncated":false,"response_truncated":false,"captured_at":"2026-12-20T12:00:03Z"}
 ```
 
-### Example 5 — truncated response
+### Example 5 — truncated request
 
-Same GET as example 1, with `"response_truncated": true` because the body was cut at 64 KiB.
+Same POST as example 2, with `"request_truncated": true` because the request body was cut at 64 KiB.
 
 ### Example 6 — WebSocket client message
 
@@ -301,7 +298,7 @@ Same URL and method as example 6. The request head contains `X-Faze-Ws-Direction
 ### Example 8 — sensitive query value already redacted
 
 ```json
-{"capture_id":"cap-0008-hhhh","source":"PROXY","method":"GET","url":"https://app.example.com/cb?token=REDACTED","status_code":200,"request_b64":"R0VUIC9jYj90b2tlbj1SRURBQ1RFRCBIVFRQLzEuMQ0KSG9zdDogYXBwLmV4YW1wbGUuY29tDQoNCg==","response_b64":"SFRUUC8xLjEgMjAwIE9LDQpDb250ZW50LVR5cGU6IGFwcGxpY2F0aW9uL2pzb24NCg0KeyJpZCI6MX0=","request_truncated":false,"response_truncated":false,"captured_at":"2026-12-20T12:00:05Z"}
+{"capture_id":"cap-0008-hhhh","source":"PROXY","method":"GET","url":"https://app.example.com/cb?token=REDACTED","status_code":200,"request_b64":"R0VUIC9jYj90b2tlbj1SRURBQ1RFRCBIVFRQLzEuMQ0KSG9zdDogYXBwLmV4YW1wbGUuY29tDQoNCg==","response_b64":"","request_truncated":false,"response_truncated":false,"captured_at":"2026-12-20T12:00:05Z"}
 ```
 
 ### Example 9 — two records in one batch
@@ -319,7 +316,7 @@ The record keeps `capture_id` `cap-0001-aaaa`. The new request uses a new `batch
 ### Example 11 — host asset on a non-default port
 
 ```json
-{"capture_id":"cap-0011-kkkk","source":"PROXY","method":"GET","url":"https://app.example.com:8443/api/users","status_code":200,"request_b64":"R0VUIC9hcGkvdXNlcnMgSFRUUC8xLjENCkhvc3Q6IGFwcC5leGFtcGxlLmNvbQ0KQWNjZXB0OiBhcHBsaWNhdGlvbi9qc29uDQoNCg==","response_b64":"SFRUUC8xLjEgMjAwIE9LDQpDb250ZW50LVR5cGU6IGFwcGxpY2F0aW9uL2pzb24NCg0KeyJpZCI6MX0=","request_truncated":false,"response_truncated":false,"captured_at":"2026-12-20T12:00:06Z"}
+{"capture_id":"cap-0011-kkkk","source":"PROXY","method":"GET","url":"https://app.example.com:8443/api/users","status_code":200,"request_b64":"R0VUIC9hcGkvdXNlcnMgSFRUUC8xLjENCkhvc3Q6IGFwcC5leGFtcGxlLmNvbQ0KQWNjZXB0OiBhcHBsaWNhdGlvbi9qc29uDQoNCg==","response_b64":"","request_truncated":false,"response_truncated":false,"captured_at":"2026-12-20T12:00:06Z"}
 ```
 
 ### Example 12 — upload rate limit

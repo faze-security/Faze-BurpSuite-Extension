@@ -44,8 +44,7 @@ public final class HttpCaptureHandler implements HttpHandler {
     @Override
     public ResponseReceivedAction handleHttpResponseReceived(HttpResponseReceived response) {
         try {
-            core.onResponse(response.messageId(), response.statusCode(),
-                    () -> bounded(response.toByteArray(), response.bodyOffset()));
+            core.onResponse(response.messageId(), response.statusCode());
         } catch (Throwable e) {
             logOnce(e);
         }

@@ -183,19 +183,19 @@ public final class CaptureCore {
         PairingStore.Pending pending = new PairingStore.Pending(UUID.randomUUID().toString(), "PROXY", "WEBSOCKET",
                 safeUrl, redacted.bytes(), redacted.truncated() || omitted != null, clock.instant(),
                 decision.asset().assetId(), decision.asset().asset(), gen);
-        enqueue(List.of(pending.toRecord(0, new byte[0], false)));
+        enqueue(List.of(pending.toRecord(0)));
     }
 
-    public void onResponse(int messageId, int statusCode, Supplier<byte[]> boundedBytes) {
+    /** Only the status code is kept: response headers and bodies are never read or uploaded. */
+    public void onResponse(int messageId, int statusCode) {
         PairingStore.Pending pending = pairing.take(messageId);
         if (pending == null) {
             return;
         }
-        RedactionPolicy.Result redacted = RedactionPolicy.apply(boundedBytes.get());
-        enqueue(List.of(pending.toRecord(statusCode, redacted.bytes(), redacted.truncated())));
+        enqueue(List.of(pending.toRecord(statusCode)));
     }
 
-    /** Periodic: requests whose response never arrived are uploaded request-only. */
+    /** Periodic: requests whose response never arrived are uploaded with status code 0. */
     public void expirePending() {
         enqueue(pairing.expire());
     }
@@ -220,7 +220,7 @@ public final class CaptureCore {
             }
             if (admission.kept()) {
                 log.add(new TrafficLog.Entry(Instant.now(clock), r.source(), r.method(), r.url(), r.statusCode(),
-                        TrafficLog.Outcome.QUEUED, r.response().length == 0 ? "request only" : ""));
+                        TrafficLog.Outcome.QUEUED, r.statusCode() == 0 && !"WEBSOCKET".equals(r.method()) ? "no response" : ""));
             } else {
                 // The claim is released so a record the queue refused can be captured again.
                 deduper.forget(r.generation(), r);

@@ -9,7 +9,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Holds redacted requests until Burp delivers the matching response (same {@code messageId}).
+ * Holds redacted requests until Burp delivers the matching status code (same {@code messageId}).
  * Bounded by entry count, bytes and age; anything evicted is handed back as a request-only record
  * so nothing in scope is silently lost.
  */
@@ -26,13 +26,14 @@ public final class PairingStore {
             return request.length + 256L + url.length() * 2L;
         }
 
-        CaptureRecord toRecord(int statusCode, byte[] response, boolean responseTruncated) {
-            return new CaptureRecord(captureId, source, method, url, statusCode, request, response,
-                    requestTruncated, responseTruncated, capturedAt, assetId, assetLabel, generation);
+        /** The upload schema still has the response fields, so they are sent empty. */
+        CaptureRecord toRecord(int statusCode) {
+            return new CaptureRecord(captureId, source, method, url, statusCode, request, new byte[0],
+                    requestTruncated, false, capturedAt, assetId, assetLabel, generation);
         }
 
         CaptureRecord requestOnly() {
-            return toRecord(0, new byte[0], false);
+            return toRecord(0);
         }
     }
 
