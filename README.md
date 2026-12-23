@@ -46,20 +46,20 @@ The git tag is the version; no file has to be edited.
 
 | Tag | Commit must be on | Who gets it |
 | --- | --- | --- |
-| `v1.0.3` | `master` | every production install |
-| `v1.0.3-staging.1` | `staging` | staging JARs from a release |
-| `v1.0.3-dev.1` | `dev` | dev JARs from a release |
+| `v1.0.1` | `master` | every production install |
+| `v1.0.1-staging.1` | `staging` | staging JARs from a release |
+| `v1.0.1-dev.1` | `dev` | dev JARs from a release |
 
 ```powershell
-git tag v1.0.3
-git push origin v1.0.3
+git tag v1.0.1
+git push origin v1.0.1
 ```
 
 `.github/workflows/release.yml` builds, tests, signs and publishes it. A tag cannot be taken back once users have it: fix a bad release by publishing a higher version.
 
 The JAR Burp loads contains a small loader (`FazeBurpExtension`, `loader/`) and one FAZE version (`FazeCore` and everything it uses). The loader starts the newest verified version from `~/.faze/burp-updates/<channel>/`, or its own when there is none. If a release needs a change in the loader itself, raise `loader` in `build.gradle.kts`; older installs then ask the user to install that JAR by hand.
 
-The `VERSION` file is read only by versions 1.0.0 and 1.0.1.
+The `VERSION` file is read only by builds made before automatic updates existed.
 
 ## Layout
 

@@ -34,7 +34,7 @@ The Gateway enforces a 1 MiB body for `BurpUploadTraffic`. Make sure nginx/ALB `
 ## Extension
 
 - Minimum: Burp Suite with Montoya API 2026.7 and Java 21 runtime (current Burp bundles a newer JRE).
-- First install: give the user the JAR from the latest [GitHub release](https://github.com/faze-security/Faze-BurpSuite-Extension/releases/latest). Installed copies from 1.0.3 on update themselves. Versions 1.0.0 to 1.0.2 have to be replaced by hand once.
+- First install: give the user the JAR from the latest [GitHub release](https://github.com/faze-security/Faze-BurpSuite-Extension/releases/latest). Installed copies update themselves. Builds made before the published 1.0.0, including the withdrawn 1.0.1 and 1.0.2, have to be replaced by hand once.
 - Release: push a tag `v<version>` on `master`. `.github/workflows/release.yml` builds, signs and publishes it, and every production install downloads it within about six hours of Burp running. `v<version>-staging.<n>` and `v<version>-dev.<n>` release to the test channels only. To undo a release, publish a higher version with the fix.
 - Signing key: Ed25519, private half in the Actions secret `FAZE_UPDATE_SIGNING_KEY`, public half in `SignedRelease.java`. Keep an offline copy. If it is lost, installed copies can no longer be updated and every user has to install a JAR with a new key by hand. If it leaks, do the same at once.
 - The production JAR always uses `https://api.faze.security` and shows no URL field, and so does a staging JAR. Only a dev JAR lets the login form edit the URL; it is for local testing. Local builds (no tag) never update themselves.
