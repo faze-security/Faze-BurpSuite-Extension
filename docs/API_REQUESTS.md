@@ -25,7 +25,7 @@ The live body is compact JSON. Before the request, the extension lowercases the 
 | 1 | POST | `/BurpGetSession` | Login, then every 60 seconds to refresh assets and excludes |
 | 2 | POST | `/BurpUploadTraffic` | Upload one captured batch |
 | 3 | POST | `/BurpGetBatchStatus` | After a failed upload, before re-sending the same batch |
-| 4 | GET | `https://api.github.com/repos/faze-security/Faze-BurpSuite-Extension/releases/latest` | Startup update check, and Check for updates |
+| 4 | GET | `https://api.github.com/repos/faze-security/Faze-BurpSuite-Extension/releases/latest` | Update check at startup, after each successful login, and on Check for updates |
 | 5 | GET | `https://github.com/faze-security/Faze-BurpSuite-Extension/releases/download/<tag>/<file>` | After the user confirms a download |
 | 6 | GET | `https://release-assets.githubusercontent.com/...` or `https://objects.githubusercontent.com/...` | Only as a redirect from the GitHub release download |
 

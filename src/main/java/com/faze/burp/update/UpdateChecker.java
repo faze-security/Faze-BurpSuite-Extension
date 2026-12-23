@@ -10,7 +10,7 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.function.Consumer;
 
 /**
- * Background update check. The loaded JAR asks GitHub once at startup. A download starts
+ * Background update check. The loaded JAR asks GitHub at startup and after each login. A download starts
  * only when the user asks, and the production JAR is saved beside the current file.
  */
 public final class UpdateChecker {

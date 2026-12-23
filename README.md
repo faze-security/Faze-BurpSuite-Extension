@@ -21,7 +21,7 @@ See [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) for what was verified and what 
 - Bounded in-memory queue (no disk spool), batched upload with per-record acknowledgement and retries using the same ids.
 - Traffic, Assets and About views. Light / Dark / System appearance.
 - Viewers can log in, but capture stays disabled (Editor role required).
-- The extension checks the `VERSION` file on startup. A production JAR reads `master`, a staging JAR reads `staging`, and a dev JAR reads `dev`. A newer version is shown in the FAZE tab. Only the production JAR offers a download, and only when a GitHub release matches that version. Download asks first, checks the published SHA-256, and saves the production JAR beside the current one. The running extension is not replaced; load the new JAR in Burp.
+- The extension checks the `VERSION` file on startup and after each successful login. A production JAR reads `master`, a staging JAR reads `staging`, and a dev JAR reads `dev`. When a newer version exists, the top of the FAZE tab shows it with an update button; otherwise there is no button. Only the production JAR offers a download, and only when a GitHub release matches that version. Download asks first, checks the published SHA-256, and saves the production JAR beside the current one. The running extension is not replaced; load the new JAR in Burp.
 
 The extension never blocks, modifies, replays or re-sends the assessed application's traffic.
 

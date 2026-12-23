@@ -79,9 +79,10 @@ public final class FazePanel extends JPanel {
     private final JPanel body = new JPanel(cards);
     private final JLabel statusChip = new Flat.Pill("Disconnected");
     private final JLabel versionLabel = new JLabel("Version " + BuildInfo.version());
-    private final JLabel updateLabel = new JLabel(" ");
+    final JLabel updateLabel = new JLabel(" ");
     private final JButton checkUpdateButton = new Flat.Button("Check for updates");
-    private final JButton downloadUpdateButton = new Flat.Button("Download update");
+    /** In the header, so it is reachable before login too. Hidden unless a newer version exists. */
+    final JButton updateButton = new Flat.Button("");
     private final UpdateChecker updates;
     private ReleaseOffer offered;
 
@@ -110,7 +111,7 @@ public final class FazePanel extends JPanel {
     private final Timer timer;
     private long shownVersion = -1;
     private String shownScopeVersion;
-    /** Capture turns on by itself only when a login connects, never on a refresh after the user stopped it. */
+    /** Capture and the update check start only when a login connects, never on the refresh every minute. */
     private boolean connected;
 
     public FazePanel(SessionManager sessions, Settings settings, ThemeManager theme, TrafficLog log,
@@ -177,6 +178,11 @@ public final class FazePanel extends JPanel {
         header.add(names, BorderLayout.WEST);
 
         JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        updateButton.putClientProperty(ROLE, "primary");
+        updateButton.setBorder(new javax.swing.border.EmptyBorder(6, 14, 6, 14));
+        updateButton.setVisible(false);
+        updateButton.addActionListener(e -> confirmDownload());
+        right.add(updateButton);
         statusChip.putClientProperty(ROLE, "chip-warning");
         right.add(statusChip);
         ThemeMode[] modes = ThemeMode.values();
@@ -357,12 +363,8 @@ public final class FazePanel extends JPanel {
         aboutPage.add(new JScrollPane(about), BorderLayout.CENTER);
         JPanel updateBar = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 8));
         checkUpdateButton.putClientProperty(ROLE, "ghost");
-        downloadUpdateButton.putClientProperty(ROLE, "primary");
-        downloadUpdateButton.setEnabled(false);
         checkUpdateButton.addActionListener(e -> updates.checkNow());
-        downloadUpdateButton.addActionListener(e -> confirmDownload());
         updateBar.add(checkUpdateButton);
-        updateBar.add(downloadUpdateButton);
         aboutPage.add(updateBar, BorderLayout.SOUTH);
         tabs.addTab("About", aboutPage);
         main.add(tabs, BorderLayout.CENTER);
@@ -442,6 +444,9 @@ public final class FazePanel extends JPanel {
                 } else if (!connected) {
                     setCapturing(true);
                 }
+                if (!connected) {
+                    updates.checkNow();
+                }
                 connected = true;
                 fillAssets(s);
                 cards.show(body, CARD_MAIN);
@@ -470,16 +475,34 @@ public final class FazePanel extends JPanel {
         updateLabel.setText(view.message());
         boolean busy = view.state() == UpdateChecker.State.CHECKING || view.state() == UpdateChecker.State.DOWNLOADING;
         checkUpdateButton.setEnabled(!busy);
-        downloadUpdateButton.setEnabled(view.state() == UpdateChecker.State.AVAILABLE && offered != null);
+        showUpdateButton(view);
         if (view.state() == UpdateChecker.State.SAVED && view.saved() != null) {
             JOptionPane.showMessageDialog(this, view.message() + "\n" + view.saved(),
                     "FAZE update", JOptionPane.INFORMATION_MESSAGE);
         }
     }
 
+    /** Visible only while a newer version is known; a failed download keeps it so the user can retry. */
+    void showUpdateButton(UpdateChecker.View view) {
+        ReleaseOffer offer = view.offer();
+        switch (view.state()) {
+            case CHECKING, DOWNLOADING -> updateButton.setEnabled(false);
+            case AVAILABLE, FAILED -> {
+                updateButton.setVisible(offer != null || view.state() == UpdateChecker.State.AVAILABLE);
+                updateButton.setEnabled(true);
+                updateButton.setText(offer != null ? "Download version " + offer.version() : "New version available");
+            }
+            default -> updateButton.setVisible(false);
+        }
+    }
+
     private void confirmDownload() {
         ReleaseOffer offer = offered;
         if (offer == null) {
+            JOptionPane.showMessageDialog(this, updateLabel.getText() + "\n"
+                            + (BuildInfo.releaseDownloadAllowed() ? "Try again later."
+                            : "Build the new JAR from the " + BuildInfo.updateBranch() + " branch and load it in Extensions."),
+                    "FAZE update", JOptionPane.INFORMATION_MESSAGE);
             return;
         }
         int answer = JOptionPane.showConfirmDialog(this,
